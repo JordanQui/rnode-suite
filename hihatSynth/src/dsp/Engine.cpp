@@ -1,0 +1,379 @@
+#include "Engine.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace hht
+{
+
+// output amplifier: transparent below -2 dBFS, then a soft knee that never
+// lets the plug-in go over 0 dBFS (same stage as evoPlugin / pearlSynth)
+static inline double outputStage(double x)
+{
+  const double a = std::abs(x);
+  if (a <= 0.8) return x;
+  const double y = 0.8 + 0.2 * softSat((a - 0.8) / 0.2);
+  return x < 0. ? -y : y;
+}
+
+Engine::Engine()
+{
+  loadDefaults();
+  for (int n = 0; n < 128; ++n) tuningTable[size_t(n)] = double(n);
+  rng.seed(0x48A7C1u);
+  // the board: every oscillator a little off, every Schmitt trigger a little
+  // lopsided (scaled by ANALOG)
+  for (int i = 0; i < 8; ++i)
+  {
+    board[i] = rng.bi();
+    boardDuty[i] = rng.bi();
+  }
+}
+
+void Engine::loadDefaults()
+{
+  const auto& defs = paramDefs();
+  for (size_t i = 0; i < defs.size(); ++i) p[i] = defs[i].def;
+}
+
+void Engine::loadEngineDefaults(int e)
+{
+  e = std::clamp(e, 0, kNumEngines - 1);
+  p[engine] = double(e);
+  for (int s = 0; s < kNumSlots; ++s)
+  {
+    const SlotSpec* spec = slotSpec(e, s);
+    const double v = spec ? spec->def : 0.;
+    p[size_t(slotParam(s))] = s < kNumEngineSlots ? (spec ? spec->pos(v) : 0.) : v;
+    p[size_t(velParam(s))] = 0.;
+    p[size_t(wheelParam(s))] = 0.;
+  }
+  p[hpf] = engineSpec(e).hpfDef;
+}
+
+void Engine::prepare(double sampleRate)
+{
+  hostSr = sampleRate;
+  live.sampleRate.store(hostSr);
+  decLongL.design(47, 9.0);
+  decShortL.design(11, 8.0);
+  decLongR.design(47, 9.0);
+  decShortR.design(11, 8.0);
+  osIndex = -1;
+  applyOversampling(pi(oversampling));
+}
+
+void Engine::applyOversampling(int index)
+{
+  osIndex = std::clamp(index, 0, 2);
+  osFactor = 1 << osIndex;
+  rateMode = std::clamp(pi(modelRate), 0, 1);
+  outRate.set(hostSr * double(osFactor));
+  const bool hd = rateMode == kRateHd;
+  rate.set(hd ? outRate.sr : 48000.);
+  for (auto& v : voices) v.setRate(rate, outRate.sr, hd);
+  decLongL.reset();
+  decShortL.reset();
+  decLongR.reset();
+  decShortR.reset();
+  dcL.clear();
+  dcR.clear();
+  dcCoeffs = {1. - kTwoPi * 8. / outRate.sr};
+  levelCoef = 1. - std::exp(-1. / (0.006 * outRate.sr));
+  levelInit = false;
+  reset();
+}
+
+void Engine::reset()
+{
+  for (auto& v : voices) v.stop();
+  std::fill(std::begin(held), std::end(held), false);
+  sustain = false;
+  live.note.store(-1);
+}
+
+// ===========================================================================
+// Keyboard
+// ===========================================================================
+
+void Engine::updateShared()
+{
+  shared.engine = std::clamp(pi(engine), 0, kNumEngines - 1);
+  for (int s = 0; s < kNumSlots; ++s)
+  {
+    const double v = p[size_t(slotParam(s))];
+    if (s < kNumEngineSlots) shared.pos[s] = v;
+    else if (const SlotSpec* spec = slotSpec(shared.engine, s)) shared.pos[s] = spec->pos(v);
+    shared.vel[s] = p[size_t(velParam(s))];
+    shared.wheel[s] = p[size_t(wheelParam(s))];
+  }
+  shared.wheelValue = wheel;
+  shared.tune = p[tune];
+  shared.keyTrack = clampd(p[keyTrack] / 100., 0., 1.);
+  shared.bend = bend * p[bendRange];
+  shared.touchDepth = clampd(p[atDepth] / 100., -1., 1.);
+  shared.touchTime = clampd(p[atTime], 0.001, 2.);
+  shared.distortion = clampd(std::round(p[distortion]), 0., 99.);
+  shared.tuningTable = tuningTable.data();
+}
+
+void Engine::strike(int n, double velocity)
+{
+  updateShared();
+  const bool choke = pi(voiceMode) == kVoiceChoke;
+  // MDM1: a new hit closes the gate of the previous one (it goes to its
+  // release: a closed hat chokes an open one, crashes pile up)
+  for (auto& v : voices)
+    if (v.gated() && (choke || v.note() == n)) v.release();
+
+  // a free voice, else the oldest released one, else the oldest
+  Voice* target = nullptr;
+  for (auto& v : voices)
+    if (!v.active())
+    {
+      target = &v;
+      break;
+    }
+  if (target == nullptr)
+  {
+    long long best = 0;
+    for (int pass = 0; pass < 2 && target == nullptr; ++pass)
+      for (auto& v : voices)
+        if ((pass == 1 || !v.gated()) && (target == nullptr || v.age() < best))
+        {
+          target = &v;
+          best = v.age();
+        }
+  }
+
+  const double an = clampd(p[analog] / 100., 0., 1.);
+  double tol[8], duty[8];
+  for (int i = 0; i < 8; ++i)
+  {
+    // component tolerance, per-hit jitter (supply / thermal noise), slow drift
+    tol[i] = 1. + an * (0.006 * board[i] + 0.0015 * rng.bi() + 0.002 * drift);
+    duty[i] = 0.5 + an * 0.04 * boardDuty[i];
+  }
+  const double va = clampd(p[velAmp] / 100., 0., 1.);
+  const double amp = 0.8 * (1. - va + va * velocity);
+  const double pan = rng.bi() * clampd(p[spread] / 100., 0., 1.);
+  target->start(shared, n, velocity, amp, pan, tol, duty, an, pressure, ++stamp, rng.next());
+  live.triggers.fetch_add(1, std::memory_order_relaxed);
+}
+
+void Engine::noteOn(int n, double velocity)
+{
+  syncRate();
+  n = std::clamp(n, 0, 127);
+  held[n] = true;
+  lastNote = n;
+  strike(n, velocity);
+  live.note.store(n, std::memory_order_relaxed);
+}
+
+void Engine::noteOff(int n)
+{
+  n = std::clamp(n, 0, 127);
+  held[n] = false;
+  if (!sustain)
+    for (auto& v : voices)
+      if (v.gated() && v.note() == n) v.release();
+  bool any = false;
+  for (bool h : held) any = any || h;
+  if (!any) live.note.store(-1, std::memory_order_relaxed);
+}
+
+void Engine::allNotesOff()
+{
+  std::fill(std::begin(held), std::end(held), false);
+  sustain = false;
+  for (auto& v : voices) v.release();
+  live.note.store(-1, std::memory_order_relaxed);
+}
+
+void Engine::pitchBend(double v) { bend = clampd(v, -1., 1.); }
+
+void Engine::controller(int cc, double v)
+{
+  switch (cc)
+  {
+    case 1: wheel = clampd(v, 0., 1.); break;
+    case 64:
+    {
+      const bool on = v >= 0.5;
+      if (sustain && !on)
+        for (auto& vo : voices)
+          if (vo.gated() && !held[std::clamp(vo.note(), 0, 127)]) vo.release();
+      sustain = on;
+      break;
+    }
+    case 120:
+    case 123: allNotesOff(); break;
+    default: break;
+  }
+}
+
+void Engine::channelPressure(double v)
+{
+  pressure = clampd(v, 0., 1.);
+  for (auto& vo : voices)
+    if (vo.active()) vo.setPressure(pressure);
+}
+
+void Engine::polyPressure(int note, double v)
+{
+  // only the hit of that key (MDM1: the current hit)
+  for (auto& vo : voices)
+    if (vo.gated() && vo.note() == note) vo.setPressure(clampd(v, 0., 1.));
+}
+
+void Engine::hit(double velocity)
+{
+  syncRate();
+  strike(lastNote, velocity);
+  // the button is a trigger: its hit is released at once (one-shot)
+  for (auto& v : voices)
+    if (v.gated() && v.age() == stamp && !held[lastNote]) v.release();
+}
+
+// ===========================================================================
+// Audio
+// ===========================================================================
+
+// 32-bit host buffers: the engine still runs in double, converted at the end
+void Engine::process(float* outL, float* outR, int n)
+{
+  double l[kHostChunk], r[kHostChunk];
+  for (int done = 0; done < n;)
+  {
+    const int len = std::min(kHostChunk, n - done);
+    process(l, r, len);
+    for (int i = 0; i < len; ++i)
+    {
+      outL[done + i] = float(l[i]);
+      outR[done + i] = float(r[i]);
+    }
+    done += len;
+  }
+}
+
+void Engine::process(double* outL, double* outR, int n)
+{
+  syncRate();
+  const double levelTarget = [this] {
+    const double o = p[output] / 10.;
+    return o * o * 2.0;
+  }();
+  if (!levelInit)
+  {
+    level = levelTarget;
+    levelInit = true;
+  }
+  double peak = 0.;
+  int done = 0;
+  while (done < n)
+  {
+    const int len = std::min(kHostChunk, n - done);
+    const int need = len * osFactor;
+    updateShared();
+    // slow thermal drift of the board
+    if (--driftCount <= 0)
+    {
+      driftCount = int(hostSr * 0.7 / double(kHostChunk));
+      driftTarget = rng.bi();
+    }
+    drift += 0.02 * (driftTarget - drift);
+
+    std::fill(bufL, bufL + need, 0.);
+    std::fill(bufR, bufR + need, 0.);
+    for (int s = 0; s < need; s += kSub)
+    {
+      const int m = std::min(kSub, need - s);
+      for (auto& v : voices)
+        if (v.active()) v.render(shared, bufL + s, bufR + s, m);
+    }
+    // back end at the engine rate: level, output coupling, analog output
+    // stage (evoPlugin's analog character, ANALOG / 50), output amplifier
+    for (int i = 0; i < need; ++i)
+    {
+      level += levelCoef * (levelTarget - level);
+      bufL[i] = dcL.nextFrame(bufL[i] * level, dcCoeffs);
+      bufR[i] = dcR.nextFrame(bufR[i] * level, dcCoeffs);
+    }
+    analogOut.process(bufL, bufR, need, clampd(p[analog], 0., 100.) / 50., hostSr * double(osFactor));
+    for (int i = 0; i < need; ++i)
+    {
+      bufL[i] = outputStage(bufL[i]);
+      bufR[i] = outputStage(bufR[i]);
+    }
+    double* L = outL + done;
+    double* R = outR + done;
+    if (osFactor == 1)
+    {
+      std::copy(bufL, bufL + len, L);
+      std::copy(bufR, bufR + len, R);
+    }
+    else if (osFactor == 2)
+    {
+      decLongL.process(bufL, L, len);
+      decLongR.process(bufR, R, len);
+    }
+    else
+    {
+      decShortL.process(bufL, tmp, 2 * len);
+      decLongL.process(tmp, L, len);
+      decShortR.process(bufR, tmp, 2 * len);
+      decLongR.process(tmp, R, len);
+    }
+    for (int i = 0; i < len; ++i)
+    {
+      L[i] = clampd(L[i], -1., 1.);
+      R[i] = clampd(R[i], -1., 1.);
+      peak = std::max(peak, std::max(std::abs(L[i]), std::abs(R[i])));
+      const int fp = live.specPos.load(std::memory_order_relaxed);
+      live.spec[size_t(fp & (LiveState::kSpecSize - 1))].store(0.5 * (L[i] + R[i]), std::memory_order_relaxed);
+      live.specPos.store((fp + 1) & (LiveState::kSpecSize - 1), std::memory_order_relaxed);
+      if (++scopeDecim >= 2)
+      {
+        scopeDecim = 0;
+        const int sp = live.scopePos.load(std::memory_order_relaxed);
+        live.scope[size_t(sp & (LiveState::kScopeSize - 1))].store(0.5 * (L[i] + R[i]), std::memory_order_relaxed);
+        live.scopePos.store((sp + 1) & (LiveState::kScopeSize - 1), std::memory_order_relaxed);
+      }
+    }
+    done += len;
+  }
+
+  // live values: the newest sounding hit
+  const Voice* newest = nullptr;
+  int count = 0;
+  unsigned mask = 0;
+  for (int i = 0; i < kVoices; ++i)
+    if (voices[size_t(i)].active())
+    {
+      ++count;
+      mask |= 1u << i;
+      if (newest == nullptr || voices[size_t(i)].age() > newest->age()) newest = &voices[size_t(i)];
+    }
+  live.voices.store(count, std::memory_order_relaxed);
+  live.voiceMask.store(mask, std::memory_order_relaxed);
+  if (newest != nullptr)
+  {
+    live.env.store(newest->liveEnv(), std::memory_order_relaxed);
+    live.hpf.store(newest->liveHpf(), std::memory_order_relaxed);
+    live.lpf.store(newest->liveLpf(), std::memory_order_relaxed);
+    live.pitchHz.store(newest->pitchHz(), std::memory_order_relaxed);
+    live.distIn.store(std::max(newest->liveDistIn, live.distIn.load(std::memory_order_relaxed) * 0.9),
+                      std::memory_order_relaxed);
+    live.distGate.store(newest->distGain(), std::memory_order_relaxed);
+  }
+  else
+  {
+    live.env.store(0., std::memory_order_relaxed);
+    live.distIn.store(live.distIn.load(std::memory_order_relaxed) * 0.9, std::memory_order_relaxed);
+    live.distGate.store(0., std::memory_order_relaxed);
+  }
+  live.peak.store(std::max(peak, live.peak.load(std::memory_order_relaxed) * 0.97), std::memory_order_relaxed);
+}
+
+} // namespace hht

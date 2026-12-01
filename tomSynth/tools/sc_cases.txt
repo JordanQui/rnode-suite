@@ -1,0 +1,31 @@
+# name | SynthDef | gate off (s) | length (s) | args (catalog defaults + pitch at the reference note)
+# engine defaults, as the MDM1 plays them at the reference note
+tom_default     | drumTomAnalog  | 0.5 | 2.5 | \tune, 150, \decay, 0.3, \pitchAmt, 1.5, \pitchDecay, 0.08, \click, 0.2
+606_default     | drumTom606     | 0.5 | 2.5 | \tune, 150, \decay, 0.25, \pitchAmt, 2.5, \pitchDecay, 0.04
+707_default     | drumTom707     | 0.5 | 2.5 | \tune, 150, \decay, 0.28, \pitchAmt, 2.0, \pitchDecay, 0.05, \click, 0.3, \drive, 1.4
+808_default     | drumTom808     | 0.5 | 2.5 | \tune, 150, \decay, 0.5, \tone, 0.5, \pitchAmt, 2.5, \pitchDecay, 0.06
+909_default     | drumTom909     | 0.5 | 2.5 | \tune, 150, \decay, 0.3, \attack, 0.35, \pitchAmt, 5.0, \pitchDecay, 0.045, \tone, 0.5, \drive, 1.6
+phys_default    | drumTomPhys    | 0.5 | 2.5 | \tune, 150, \decay, 0.4, \tension, 0.5, \stick, 0.5, \shell, 0.3, \strikePos, 0.2
+sh4d_default    | drumSh4dTom    | 0.5 | 2.5 | \tune, 150, \decay, 0.25, \fmRatio, 2.0, \fmAmt, 3.0, \fmDecay, 0.08, \pitchAmt, 1.5, \click, 0.3
+efm_default     | drumMdEfmSd    | 0.5 | 2.5 | \tune, 280, \decay, 0.15, \fmRatio, 3.0, \fmAmt, 2.5, \fmDecay, 0.04, \snappy, 0.5
+membr_default   | drumTomMembrane| 0.5 | 2.5 | \tension, 0.05, \loss, 0.99999, \decay, 0.6, \stick, 0.5, \tone, 0.5, \drive, 1.5
+bessel_default  | drumTomBessel  | 0.5 | 2.5 | \tune, 150, \decay, 0.5, \detune, 0.0, \drift, 0.0, \driftRate, 5.0, \bright, 0.5, \strikePos, 0.3, \stick, 0.5
+elem_default    | drumTomElements| 0.5 | 4.0 | \pit, 45, \decay, 0.6, \strength, 0.6, \geom, 0.25, \bright, 0.5, \damp, 0.7, \pos, 0.2, \mallet, 0.5
+rings_default   | drumTomRings   | 0.5 | 4.0 | \pit, 48, \decay, 0.6, \struct, 0.35, \bright, 0.5, \damp, 0.7, \pos, 0.25, \model, 0
+plaits_default  | drumTomMiPlaits| 0.5 | 2.5 | \pitch, 45, \harm, 0.4, \timbre, 0.5, \morph, 0.5, \decay, 0.5, \lpgColour, 0.5, \level, 1.0
+braids_default  | drumBraidsTom  | 0.5 | 4.0 | \pitch, 45, \timbre, 0.5, \color, 0.4, \release, 1.5, \decim, 1, \bits, 0, \ws, 0.0
+modo_default    | drumModoTom    | 0.5 | 4.0 | \tune, 140, \decay, 0.7, \reso, 0.5, \muffle, 0.3, \shell, 0.4, \stick, 0.5, \strikePos, 0.35, \pitchAmt, 0.6, \pitchDecay, 0.05
+# without noise: these must match sample for sample
+tom_clean       | drumTomAnalog  | 0.5 | 2.5 | \tune, 150, \decay, 0.3, \pitchAmt, 1.5, \pitchDecay, 0.08, \click, 0.0
+707_clean       | drumTom707     | 0.5 | 2.5 | \tune, 150, \decay, 0.28, \pitchAmt, 2.0, \pitchDecay, 0.05, \click, 0.0, \drive, 1.4
+909_clean       | drumTom909     | 0.5 | 2.5 | \tune, 150, \decay, 0.3, \attack, 0.0, \pitchAmt, 5.0, \pitchDecay, 0.045, \tone, 0.5, \drive, 1.6
+phys_clean      | drumTomPhys    | 0.5 | 2.5 | \tune, 150, \decay, 0.4, \tension, 0.5, \stick, 0.0, \shell, 0.3, \strikePos, 0.2
+sh4d_clean      | drumSh4dTom    | 0.5 | 2.5 | \tune, 150, \decay, 0.25, \fmRatio, 2.0, \fmAmt, 3.0, \fmDecay, 0.08, \pitchAmt, 1.5, \click, 0.0
+efm_clean       | drumMdEfmSd    | 0.5 | 2.5 | \tune, 280, \decay, 0.15, \fmRatio, 3.0, \fmAmt, 2.5, \fmDecay, 0.04, \snappy, 0.0
+membr_clean     | drumTomMembrane| 0.5 | 2.5 | \tension, 0.05, \loss, 0.99999, \decay, 0.6, \stick, 0.0, \tone, 0.5, \drive, 1.5
+membr_tight     | drumTomMembrane| 0.5 | 2.5 | \tension, 0.2, \loss, 0.999, \decay, 0.6, \stick, 0.0, \tone, 0.8, \drive, 1.0
+bessel_clean    | drumTomBessel  | 0.5 | 2.5 | \tune, 150, \decay, 0.5, \detune, 0.0, \drift, 0.0, \driftRate, 5.0, \bright, 0.5, \strikePos, 0.3, \stick, 0.0
+elem_wood       | drumTomElements| 0.3 | 4.0 | \pit, 52, \decay, 1.2, \strength, 0.9, \geom, 0.6, \bright, 0.7, \damp, 0.5, \pos, 0.6, \mallet, 0.9
+rings_bright    | drumTomRings   | 0.3 | 4.0 | \pit, 52, \decay, 1.2, \struct, 0.6, \bright, 0.8, \damp, 0.5, \pos, 0.5, \model, 0
+plaits_bright   | drumTomMiPlaits| 0.3 | 2.5 | \pitch, 52, \harm, 0.7, \timbre, 0.8, \morph, 0.3, \decay, 0.7, \lpgColour, 0.2, \level, 0.6
+braids_lofi     | drumBraidsTom  | 0.3 | 2.5 | \pitch, 50, \timbre, 0.7, \color, 0.7, \release, 0.8, \decim, 3, \bits, 2, \ws, 0.4

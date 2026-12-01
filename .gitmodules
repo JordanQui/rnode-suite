@@ -1,0 +1,9 @@
+[submodule "evoPlugin/libs/JUCE"]
+	path = evoPlugin/libs/JUCE
+	url = https://github.com/juce-framework/JUCE.git
+[submodule "evoPlugin/libs/eurorack"]
+	path = evoPlugin/libs/eurorack
+	url = https://github.com/pichenettes/eurorack.git
+[submodule "evoPlugin/libs/madronalib"]
+	path = evoPlugin/libs/madronalib
+	url = https://github.com/madronalabs/madronalib.git
