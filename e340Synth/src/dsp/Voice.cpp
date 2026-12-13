@@ -81,6 +81,8 @@ void Voice::noteOn(const BlockContext& c, double pitch, float velocity, bool res
   }
   on = true;
   held = true;
+  offPending = false;
+  sinceOn = 0.;
   dying = false;
   dieGain = 1.f;
   rel = 1.f;
@@ -100,8 +102,16 @@ void Voice::noteOn(const BlockContext& c, double pitch, float velocity, bool res
   stPh = 1.f;
 }
 
+// The gate lasts at least 2 ms: a pad sends note on and note off at the same
+// instant, which released the envelopes before they had risen (a silent hit).
 void Voice::noteOff()
 {
+  if (on && held && sinceOn < 0.002)
+  {
+    offPending = true;
+    return;
+  }
+  offPending = false;
   held = false;
   env1.off();
   env2.off();
@@ -109,6 +119,7 @@ void Voice::noteOff()
 
 void Voice::kill()
 {
+  offPending = false;
   held = false;
   dying = true;
 }
@@ -174,6 +185,8 @@ void Voice::render(const BlockContext& c, d2* bus)
   const float k = 1.f / float(m);
   const double dt = double(c.n) / c.hostSr;
   auto pi = [p](int id) { return int(std::lround(p[id])); };
+  sinceOn += dt;
+  if (offPending && sinceOn >= 0.002) noteOff();
 
   // --- controllers, 5 ms; a released note keeps its last expression ---------
   const float sm = float(1. - std::exp(-dt / 0.005));

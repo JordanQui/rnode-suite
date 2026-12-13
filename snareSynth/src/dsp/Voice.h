@@ -24,7 +24,13 @@ public:
   // a hit: velocity 0..1. flamSeconds > 0: a soft grace note now, the hit
   // itself that much later.
   void hit(const real* p, real velocity, real flamSeconds);
-  void setGate(bool held) { gate = held; }
+  // open for at least 2 ms: a pad sends note on and note off at the same
+  // instant, and in Gate mode that hit was silent
+  void setGate(bool held)
+  {
+    if (held) gateMin = int(0.002 * sr);
+    gate = held;
+  }
   void setTouch(real t) { touch = clip(t, 0.0, 1.0); }
 
   // kbdSemis: key (tracked) + pitch bend, semitones from the reference key
@@ -76,6 +82,7 @@ private:
   real resoEnv = 0.0;           // WIRES: swing of the resonant head
   real crackEnv = 0.0;          // dense high modes of the batter head
   bool gate = false;
+  int gateMin = 0;
   real touch = 0.0, touchSm = 0.0;
   real gateEnv = 0.0, heldEnv = 0.0, hitEnv = 0.0;
 

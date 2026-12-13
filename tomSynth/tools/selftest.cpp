@@ -38,7 +38,7 @@ static std::vector<tom::Real> renderEngine(int engine, int note, double vel, dou
                                        std::vector<std::pair<int, tom::Real>> params = {}, int os = 2)
 {
   tom::Engine e;
-  const auto fp = tom::kickPreset("t", engine, {});
+  const auto fp = tom::tomPreset("t", engine, {});
   for (auto [id, v] : fp.values) e.setParam(id, v);
   e.setParam(tom::oversampling, double(os));
   for (auto [id, v] : params) e.setParam(id, v);
@@ -110,7 +110,7 @@ int main()
   const int nFactory = int(tom::factoryPresets().size());
   check(p.presets.size() >= nFactory && p.presets.isFactory(0) && p.presets.nameOf(0) == "Init",
         "factory bank listed first");
-  check(nFactory > tom::kNumEngines && p.presets.nameOf(1) == "MI Kick" && p.presets.nameOf(13) == "Modo BD",
+  check(nFactory > tom::kNumEngines && p.presets.nameOf(1) == "Tom" && p.presets.nameOf(tom::kNumEngines) == tom::engineSpec(tom::kNumEngines - 1).name,
         "one factory sound per MDM1 engine");
 
   // 2. every factory sound plays, finite, audible, <= 0 dBFS
@@ -150,12 +150,12 @@ int main()
           extremes = extremes && ok;
         }
       }
-  check(extremes, "13 engines x 3 oversamplings, faders at 0 and 1, keys 12 / 36 / 96: finite, <= 0 dBFS");
+  check(extremes, "every engine x 3 oversamplings, faders at 0 and 1, keys 12 / 36 / 96: finite, <= 0 dBFS");
 
   // 4. pitch: C1 plays the MDM1 reference, +12 keys = one octave
   {
     bool pitchOk = true;
-    for (int e : {tom::k808Bd, tom::k606Bd, tom::kMdEfmBd, tom::kFmKick})
+    for (int e : {tom::k808Tom, tom::k606Tom, tom::k707Tom, tom::k909Tom})
     {
       std::vector<std::pair<int, tom::Real>> params = {{tom::slotParam(0), 1.f}}; // long decay
       const auto c1 = renderEngine(e, 36, 1.f, 1.2f, 1.f, params);
@@ -178,23 +178,25 @@ int main()
     p.initSound();
     set("p1", 0.9f);
     set("v2", 0.5f);
-    p.selectEngine(tom::k808Bd);
-    const auto& spec = tom::engineSpec(tom::k808Bd);
+    p.selectEngine(tom::k808Tom);
+    const auto& spec = tom::engineSpec(tom::k808Tom);
     const double want = tom::slotPosition(spec.params[0], spec.params[0].def);
-    check(std::lround(value(p, "engine")) == tom::k808Bd && std::abs(value(p, "p1") - want) < 0.001f
+    check(std::lround(value(p, "engine")) == tom::k808Tom && std::abs(value(p, "p1") - want) < 0.001f
               && std::abs(value(p, "v2")) < 0.001f,
-          "engine menu: 808 BD selected, its faders at the MDM1 defaults, depths at 0");
+          "engine menu: 808 Tom selected, its faders at the MDM1 defaults, depths at 0");
     const auto t = p.apvts.getParameter("p1")->getCurrentValueAsText();
     std::printf("      808 decay fader reads \"%s\"\n", t.toRawUTF8());
-    check(t == "1.50 s", "slot text in the units of the engine");
+    check(t == "500 ms", "slot text in the units of the engine");
   }
 
   // 6. velocity depth: soft hits move the fader (909 attack click)
   {
     auto click = [](double depth, double vel) {
-      const auto x = renderEngine(tom::k909Bd, 36, vel, 0.05f, 0.04f,
+      const auto x = renderEngine(tom::k909Tom, 36, vel, 0.05f, 0.04f,
                                   {{tom::velParam(1), depth}, {tom::velAmp, 0.f}, {tom::slotParam(0), 0.f}});
-      return peakOf(x, 0, 96); // first 2 ms: the attack noise
+      double d = 0.; // first 4 ms: the attack noise is the fast part of the hit
+      for (size_t i = 2; i < 192; ++i) d = std::max(d, std::abs(x[i] - 2. * x[i - 1] + x[i - 2]));
+      return d;
     };
     const double flat = click(0.f, 0.3f), deep = click(1.f, 0.3f), full = click(1.f, 1.f), ref = click(0.f, 1.f);
     std::printf("      909 attack: depth 0 %.3f, depth 1 soft %.3f, depth 1 hard %.3f (ref %.3f)\n", double(flat),
@@ -206,7 +208,7 @@ int main()
   // 7. mod wheel moves the ringing hit (808 decay)
   {
     tom::Engine e;
-    for (auto [id, v] : tom::kickPreset("t", tom::k808Bd, {{"decay", 0.3f}}).values) e.setParam(id, v);
+    for (auto [id, v] : tom::tomPreset("t", tom::k808Tom, {{"decay", 0.3f}}).values) e.setParam(id, v);
     e.setParam(tom::wheelParam(0), 1.f);
     e.setParam(tom::envMode, double(tom::kEnvOneShot));
     e.prepare(48000.0);
@@ -215,7 +217,7 @@ int main()
     std::vector<tom::Real> L(48000), R(48000);
     e.process(L.data(), R.data(), 48000);
     const double late = peakOf(L, 24000, 28800); // 0.5 .. 0.6 s
-    const auto dry = renderEngine(tom::k808Bd, 36, 1.f, 1.f, 0.f, {{tom::slotParam(0), tom::slotPosition(tom::engineSpec(tom::k808Bd).params[0], 0.3f)}, {tom::envMode, 1.f}});
+    const auto dry = renderEngine(tom::k808Tom, 36, 1.f, 1.f, 0.f, {{tom::slotParam(0), tom::slotPosition(tom::engineSpec(tom::k808Tom).params[0], 0.3f)}, {tom::envMode, 1.f}});
     const double lateDry = peakOf(dry, 24000, 28800);
     std::printf("      808 at 0.5 s: wheel 0 %.4f, wheel up %.4f\n", double(lateDry), double(late));
     check(late > 10.f * lateDry + 1e-4f, "mod wheel depth lengthens the decay");
@@ -225,7 +227,7 @@ int main()
   {
     auto take = [](double depth, double pressure) {
       tom::Engine e;
-      for (auto [id, v] : tom::kickPreset("t", tom::k808Bd, {{"decay", 0.3f}}).values) e.setParam(id, v);
+      for (auto [id, v] : tom::tomPreset("t", tom::k808Tom, {{"decay", 0.3f}}).values) e.setParam(id, v);
       e.setParam(tom::touchDepth, depth);
       e.setParam(tom::touchTime, 0.1f);
       e.prepare(48000.0);
@@ -247,17 +249,28 @@ int main()
 
   // 9. gate (key held) vs one shot
   {
-    const auto gate = renderEngine(tom::kMdEfmBd, 36, 1.f, 1.2f, 1.f);
-    const auto shot = renderEngine(tom::kMdEfmBd, 36, 1.f, 1.2f, 1.f, {{tom::envMode, 1.f}});
+    const auto gate = renderEngine(tom::kMdEfmSd, 36, 1.f, 1.2f, 1.f);
+    const auto shot = renderEngine(tom::kMdEfmSd, 36, 1.f, 1.2f, 1.f, {{tom::envMode, 1.f}});
     const double g = peakOf(gate, 38400, 43200), s = peakOf(shot, 38400, 43200);
     std::printf("      0.8 s, key held: gate %.3f, one shot %.4f\n", double(g), double(s));
+    bool heard = true; // One Shot, or a pad that closes the note at once
+    for (int e = 0; e < tom::kNumEngines; ++e)
+    {
+      const double held = peakOf(renderEngine(e, 36, 1.f, 0.3f, 1.f)),
+                   one = peakOf(renderEngine(e, 36, 1.f, 0.3f, 1.f, {{tom::envMode, 1.f}})),
+                   zero = peakOf(renderEngine(e, 36, 1.f, 0.3f, 0.f));
+      const bool ok = one > 0.3f * held && zero > 0.3f * held;
+      if (!ok) std::printf("      %s: held %.3f, one shot %.3f, zero length %.3f\n", tom::engineSpec(e).name, held, one, zero);
+      heard = heard && ok;
+    }
+    check(heard, "One Shot and zero length notes are heard on every engine");
     check(g > 0.3f && s < 0.01f, "Gate: the body sustains while the key is held; One Shot: it decays");
   }
 
   // 10. a new hit closes the previous one, which rings out (overlapping tails)
   {
     tom::Engine e;
-    for (auto [id, v] : tom::kickPreset("t", tom::k808Bd, {{"decay", 2.f}}).values) e.setParam(id, v);
+    for (auto [id, v] : tom::tomPreset("t", tom::k808Tom, {{"decay", 2.f}}).values) e.setParam(id, v);
     e.prepare(48000.0);
     std::vector<tom::Real> L(4800), R(4800);
     bool finite = true;
@@ -328,19 +341,19 @@ int main()
   }
 
   // 12. user presets: save, program change (bank select), replace, delete
-  p.selectEngine(tom::kModoBd);
+  p.selectEngine(tom::kModoTom);
   set("p2", 0.8f);
   const int a = p.savePreset("__tom_selftest_A__");
   check(a >= nFactory && p.presets.nameOf(a) == "__tom_selftest_A__", "save user preset (after the factory bank)");
   check(p.presets.userFolder().getChildFile("__tom_selftest_A__.tompreset").existsAsFile(), "preset file written");
-  p.selectEngine(tom::kMiKick);
+  p.selectEngine(tom::kTomAnalog);
   {
     juce::MidiBuffer m;
     m.addEvent(juce::MidiMessage::controllerEvent(1, 0, a / 128), 0);
     m.addEvent(juce::MidiMessage::programChange(1, a % 128), 10);
     double peak = 0.f;
     run(1, m, peak);
-    check(std::lround(value(p, "engine")) == tom::kModoBd && std::abs(value(p, "p2") - 0.8f) < 0.001f,
+    check(std::lround(value(p, "engine")) == tom::kModoTom && std::abs(value(p, "p2") - 0.8f) < 0.001f,
           "program change recalls the user preset (engine + faders)");
   }
   check(!p.isPresetModified(), "recalled preset is not modified");
@@ -370,7 +383,7 @@ int main()
   // 14. the Evolver distortion + noise gate
   {
     auto take = [](double dist) {
-      return renderEngine(tom::k808Bd, 36, 1.f, 4.f, 0.05f, {{tom::slotParam(0), 0.2f}, {tom::distortion, dist}});
+      return renderEngine(tom::k808Tom, 36, 1.f, 4.f, 0.05f, {{tom::slotParam(0), 0.2f}, {tom::distortion, dist}});
     };
     const auto off = take(0.f), hard = take(99.f), again = take(0.f);
     bool same = true;
@@ -391,10 +404,10 @@ int main()
     check(same, "renders are deterministic (same noise, same hit)");
     check(rms(hard) > 1.3f * rms(off) && peakOf(hard) <= 1.f, "distortion: denser, <= 0 dBFS");
     // gate only (DIST 1): a hit under the -54 dB threshold never opens it
-    const auto quietOff = renderEngine(tom::k808Bd, 36, 0.002f, 0.5f, 0.05f, {{tom::distortion, 0.f}});
-    const auto quietGated = renderEngine(tom::k808Bd, 36, 0.002f, 0.5f, 0.05f, {{tom::distortion, 1.f}});
-    const auto loudGated = renderEngine(tom::k808Bd, 36, 1.f, 0.5f, 0.05f, {{tom::distortion, 1.f}});
-    const auto loudOff = renderEngine(tom::k808Bd, 36, 1.f, 0.5f, 0.05f, {{tom::distortion, 0.f}});
+    const auto quietOff = renderEngine(tom::k808Tom, 36, 0.002f, 0.5f, 0.05f, {{tom::distortion, 0.f}});
+    const auto quietGated = renderEngine(tom::k808Tom, 36, 0.002f, 0.5f, 0.05f, {{tom::distortion, 1.f}});
+    const auto loudGated = renderEngine(tom::k808Tom, 36, 1.f, 0.5f, 0.05f, {{tom::distortion, 1.f}});
+    const auto loudOff = renderEngine(tom::k808Tom, 36, 1.f, 0.5f, 0.05f, {{tom::distortion, 0.f}});
     std::printf("      gate only: quiet hit %.5f -> %.5f, loud hit %.3f -> %.3f\n", double(peakOf(quietOff)),
                 double(peakOf(quietGated)), double(peakOf(loudOff)), double(peakOf(loudGated)));
     check(peakOf(quietOff) > 1e-4f && peakOf(quietGated) < 0.1f * peakOf(quietOff)

@@ -57,7 +57,7 @@ constexpr int kNumSlots = 10;
   X(w10, "Wheel > Param 10", -1, 1, 0, 0.001, kDepth, false)
 
 #define TOM_PARAMS(X)                                                                         \
-  X(engine, "Engine", 0, 12, 0, 1, kEngine, false)                                             \
+  X(engine, "Engine", 0, kNumEngines - 1, 0, 1, kEngine, false)                                \
   TOM_SLOT_PARAMS(X)                                                                          \
   /* --- playing: pitch from the keys, velocity, aftertouch -------------- */                \
   X(tune, "Tune", -24, 24, 0, 0.01, kSemis, false)                                            \

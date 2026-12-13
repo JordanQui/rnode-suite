@@ -83,6 +83,7 @@ void Voice::start(int engine, int note, Real velocity, Real ampGain, Real spread
   release = gateRelease(eng, v.data());
   lifeLeft = int((spec.life + release) * ctx.sr);
   gateLeft = int(kMaxHold * ctx.sr);
+  strikeLeft = int(0.005 * ctx.sr);
   // ~drumOut: a mono hit through Pan2(sig, pos) * sqrt 2 (at the centre each
   // side gets the hit as is); a stereo one as Pan2(L, 2 pos - 1) +
   // Pan2(R, 2 pos + 1), without the sqrt 2
@@ -154,7 +155,10 @@ void Voice::render(const VoiceControl& vc, Real* L, Real* R, int n)
   // the A/D in front of the Evolver's distortion (only there when it is on)
   const bool adc = an > 0. && vc.dist > 0.;
 
-  HitInput in{v.data(), pitchFor(vc), semisFor(vc), amp, envBuf, gate};
+  // Elements strikes on the rising edge of the gate, seen by its 0.5 ms blocks:
+  // it stays up for 5 ms even when the note is already over
+  HitInput in{v.data(), pitchFor(vc), semisFor(vc), amp, envBuf, gate || strikeLeft > 0};
+  strikeLeft = std::max(strikeLeft - n, 0);
   Real bufL[kMaxBlock], bufR[kMaxBlock];
   renderTom(eng, kit, ctx, rng, in, bufL, bufR, n);
 

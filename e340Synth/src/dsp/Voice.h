@@ -140,6 +140,8 @@ private:
   double drift = 0., jitter = 0.;
 
   // note
+  bool offPending = false; // note off not applied yet
+  double sinceOn = 0.;     // s
   bool on = false, held = false, snap = true, dying = false;
   float vel = 0.f, random = 0.f, dieGain = 1.f, heard = 0.f;
   double pitchNow = 60., pitchTarget = 60.;

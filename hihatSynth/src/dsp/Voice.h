@@ -40,7 +40,7 @@ public:
   void setRate(const Rate& engine, double outRate, bool hd);
 
   bool active() const { return on; }
-  bool gated() const { return on && gate; }
+  bool gated() const { return on && gate && !released; }
   int note() const { return key; }
   int engine() const { return eng; }
   long long age() const { return started; }
@@ -52,7 +52,9 @@ public:
   // the engine takes one voice per hit
   bool restrike(const SharedParams& sp, int note, double velocity, double amp, double pressure, long long stamp,
                 bool choke);
-  void release() { gate = false; }
+  // the gate stays open for at least 2 ms: a trigger pad sends note on and note
+  // off at the same instant, and such a hit made no sound at all
+  void release() { released = true; }
   void stop() { on = false; }
   void setPressure(double p) { pressure = p; }
 
@@ -94,7 +96,8 @@ private:
   ac::AsymStage acVca;
   double acGain = 1., acAmount = 0.;
   long long started = 0;
-  double lifeLeft = 0.0, holdLeft = 0.0;
+  double lifeLeft = 0.0, holdLeft = 0.0, minGate = 0.0;
+  bool released = false;
   double fade = 1., fadeStep = 0.;
   bool fading = false;
   Resampler48 up; // MDM1: 48 kHz engine -> oversampled back end

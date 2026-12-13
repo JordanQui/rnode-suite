@@ -171,8 +171,11 @@ private:
 };
 
 // EnvGen.ar(Env.asr(attack, 1, release, curve), gate): rises from 0 to 1 in
-// attack (same curve), 1 while the gate is open, then the release from the
-// level reached to 0. done() = doneAction 2.
+// attack (same curve), 1 while the gate is open, then the release to 0. A gate
+// already closed during the attack (1 ms) lets it finish first: One Shot and the
+// trigger pads (note on and note off at the same instant) close it on the first
+// sample, and releasing from there meant releasing from 0, a silent hit.
+// done() = doneAction 2.
 class Asr
 {
 public:
@@ -181,10 +184,12 @@ public:
     stage = 0;
     pos = 0.;
     level = 0.;
+    closing = false;
   }
   void release()
   {
-    if (stage < 2)
+    if (stage == 0) closing = true;
+    else if (stage == 1)
     {
       from = level;
       stage = 2;
@@ -206,6 +211,11 @@ public:
         {
           stage = 1;
           pos = 0.;
+          if (closing)
+          {
+            from = 1.;
+            stage = 2;
+          }
         }
         return level;
       }
@@ -223,6 +233,7 @@ public:
 
 private:
   int stage = 0;
+  bool closing = false;
   Real pos = 0., level = 0., from = 1.;
   CurveCache cache;
 };

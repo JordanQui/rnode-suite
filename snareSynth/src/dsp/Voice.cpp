@@ -600,8 +600,9 @@ void Voice::renderSub(const real* p, real kbdSemis, real* out, int n)
     //  touch > 0: the hit lasts TOUCH HIT, then the pressure holds the level
     //  touch < 0: the pressure chokes the drum (damping, above)
     touchSm += (touch > touchSm ? touchUp : touchDown) * (touch - touchSm);
-    if (gate) gateEnv += gateAtk * (1.0 - gateEnv);
+    if (gate || gateMin > 0) gateEnv += gateAtk * (1.0 - gateEnv);
     else gateEnv *= gateRel;
+    if (gateMin > 0) --gateMin;
     hitEnv *= hitEnvDec;
     const real played = std::max(gateEnv * hitEnv, touchSm * gateEnv);
     gainNow = gateEnv * (1.0 - touchOpen) + played * touchOpen;
@@ -661,7 +662,7 @@ void Voice::renderSub(const real* p, real kbdSemis, real* out, int n)
   for (auto& m : reso) energy += m.mag2();
   for (auto& m : shellM) energy += m.mag2();
   for (auto& m : hoop) energy += m.mag2();
-  const bool closed = !gate && gateEnv < 1e-6;
+  const bool closed = !gate && gateMin <= 0 && gateEnv < 1e-6;
   if (pulsePos >= pulseLen && pendingLeft <= 0 && peak < 1e-6 && (energy < 1e-11 || closed))
   {
     const bool g = gate;

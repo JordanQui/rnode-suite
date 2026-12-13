@@ -79,6 +79,8 @@ void Voice::start(const SharedParams& sp, int n, double vel, double a, double pa
   amp = a;
   pressure = pr;
   gate = true;
+  released = false;
+  minGate = 0.002 * core.r.sr;
   frozen = false;
   on = true;
   started = stamp;
@@ -121,12 +123,13 @@ bool Voice::restrike(const SharedParams& sp, int n, double vel, double a, double
   if (!on || sp.engine != eng) return false;
   const int k0 = key;
   const double v0 = velocity, a0 = amp, p0 = pressure;
-  const bool g0 = gate;
+  const bool g0 = gate, r0 = released;
   key = n;
   velocity = clampd(vel, 0., 1.);
   amp = a;
   pressure = pr;
   gate = true;
+  released = false;
   frozen = false;
   cur = &sp;
   compute(sp);
@@ -137,10 +140,12 @@ bool Voice::restrike(const SharedParams& sp, int n, double vel, double a, double
     amp = a0;
     pressure = p0;
     gate = g0;
+    released = r0;
     compute(sp);
     return false;
   }
   started = stamp;
+  minGate = 0.002 * core.r.sr;
   fading = false;
   fade = 1.;
   lifeLeft = models[size_t(eng)]->life(hp) * core.r.sr;
@@ -161,6 +166,8 @@ void Voice::renderBlock()
   // MDM1 fallback: a key held longer than the engine's hold time releases
   if (gate)
   {
+    if (released && minGate <= 0.0) gate = false;
+    minGate -= kBlock;
     holdLeft -= kBlock;
     if (holdLeft <= 0.0) gate = false;
   }

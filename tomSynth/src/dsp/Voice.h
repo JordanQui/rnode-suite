@@ -86,7 +86,7 @@ private:
   Real vel = 1., amp = 0.8, touch = 0., lastEnv = 0.;
   Real panLL = 1., panLR = 1., panRL = 0., panRR = 0.; // ~drumOut: (L, R) of the hit -> (L, R) out
   Real release = 0.4, distIn = 0.;
-  int lifeLeft = 0, gateLeft = 0;
+  int lifeLeft = 0, gateLeft = 0, strikeLeft = 0;
   int fadeLeft = 0, fadeLen = 1;
   bool gate = false, isActive = false, valuesFrozen = false;
   // analog character (AnalogCharacter.h): fixed tolerances of this voice
