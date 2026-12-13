@@ -18,6 +18,7 @@
 // spectrum, log frequency).
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -57,6 +58,26 @@ public:
   void prepare(); // allocates (message thread / prepareToPlay)
   FftD& fft(int order) const;
   const double* hann(int order) const { return hannTables[size_t(order - kMinFftOrder)].data(); }
+
+  // Blocks of the notes of a chord: they would all fall on the same sample, and
+  // on it again every hop, for the whole chord (8 voices at 8192: 100 % of a
+  // 128 sample buffer, 18 % on average). Voices starting together are spread
+  // over half a hop, 1/16 apart (voices 9 to 16 in between), inside the fade in
+  // of their first window. A note on its own starts at once.
+  int64_t clock = 0; // samples, start of the current chunk (advanced by the engine)
+  int64_t chordStart = -(int64_t(1) << 40);
+  int chordVoice = 0;
+  int startDelay(int hop)
+  {
+    if (clock - chordStart >= hop)
+    {
+      chordStart = clock;
+      chordVoice = 0;
+    }
+    const int k = chordVoice++ & 15;
+    const int64_t at = chordStart + (k & 7) * (hop / 16) + (k >> 3) * (hop / 32);
+    return int(std::max<int64_t>(0, at - clock));
+  }
 
   std::vector<double> bufA, bufB;
   std::vector<double> mag, freq, phIn, env, tmp, outMag, outRel;
@@ -115,6 +136,7 @@ private:
   Chan ch[2];
   int ord = 11, N = 2048, K = 1025, hop = 512;
   int olaPos = 0, untilFrame = 0;
+  bool first = true; // the next block is the first one since the reset
   Rng rng;
   std::vector<double> shown = std::vector<double>(size_t(kSpecBands), -120.0);
 };

@@ -89,6 +89,7 @@ void SpectralVoice::reset(int order)
   hop = N / 4;
   olaPos = 0;
   untilFrame = 0;
+  first = true;
   for (auto& C : ch)
   {
     if (C.ola.empty()) continue;
@@ -106,6 +107,11 @@ void SpectralVoice::render(const SampleData& s, SpectralShared& sh, const Spectr
 {
   if (p.order != ord) reset(p.order);
   const bool stereo = s.channels > 1;
+  if (first)
+  {
+    untilFrame = sh.startDelay(hop);
+    first = false;
+  }
   for (int i = 0; i < n; ++i)
   {
     if (untilFrame <= 0)
@@ -280,7 +286,12 @@ void SpectralVoice::frame(const SampleData& s, SpectralShared& sh, const Spectra
     const int hi = i == np - 1 ? K - 2 : (pk + peaks[i + 1]) / 2;
     double t = freq[pk] * p.ratio;
     if (p.bendExp != 0.0 && t > 0.5) t = kref * std::pow(t / kref, 1.0 + p.bendExp);
+    // FOLD reflects what it pushes past 0 or Nyquist. A partial that the pitch (or
+    // the bend) alone has taken above Nyquist is not reflected: that was plain
+    // aliasing, loud and out of tune on every note played far above the root key
+    const bool above = t > top;
     t += p.foldBins;
+    if (above && t > top) continue;
     bool mirrored = false;
     for (int r = 0; r < 4 && (t < 0.0 || t > top); ++r)
     {

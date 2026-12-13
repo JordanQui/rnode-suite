@@ -70,6 +70,13 @@ Il perdait 3 dB dans la bande audible à chaque doublement de cadence. Le niveau
 - **Solution** : pôle défini à 48 kHz puis reporté à la cadence réelle. Rien ne change à 48 kHz.
 - **Mesure** : écart médian MetaSynth 3,5 → 0,3 dB, PPG 0,38 → 0,28 dB ; Krypt « Reverse Space » 1,9 → 0,1 dB à 192 kHz.
 
+### Granu, moteur spectral : repliement et pics de calcul
+- **Défaut 1** : un partiel que la transposition poussait au-delà de Nyquist était réfléchi vers le bas par la boucle de FOLD, même avec FOLD à 0. Sur C7, des raies fausses à 139 et 1954 Hz, 27 dB sous la fondamentale.
+- **Solution** : seul FOLD réfléchit. **Mesure** : raies −50 → −100 dB ; « Formant Keys » sur C7 : énergie hors harmoniques −2 → −45 dB.
+- **Défaut 2** : toutes les voix d'un accord calculaient leurs blocs FFT sur le même échantillon, à chaque pas.
+- **Solution** : les voix parties ensemble sont réparties sur un demi-pas ; une note seule part sans retard. **Mesure** (FFT 8192, tampon de 128) : pire bloc 97 → 27 % à 8 voix, 183 → 45 % à 16 voix.
+- **Compatibilité** : les notes transposées très haut perdent leur timbre replié. Les accords spectraux ne sont plus en phase entre voix : « Formant Keys » environ 1,3 dB plus bas. La 8e voix d'un accord part jusqu'à 19 ms plus tard en FFT 8192 (5 ms en 2048).
+
 ## Écarts examinés qui ne sont pas des défauts du moteur
 - **Serge « Jaw Harp Bone »** : 10 dB d'écart entre cadences, mais aussi 12 dB à cadence égale selon l'instant de la frappe. Ses modulateurs tournent librement ; sur 12 s les quatre cadences se valent.
 - **Granu et Krypt mesurés muets** : les échantillons se chargent en arrière-plan et le banc n'attendait pas ; le Krypt était joué hors de ses pads. `lab.py` attend le chargement (`--wait`) et joue la bonne note. Les rendus `dspLab/baseline` de ces deux instruments sont inutilisables.

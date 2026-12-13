@@ -371,6 +371,7 @@ void Engine::renderChunk(double* outL, double* outR, int n)
       v.render(ctx, mixL, mixR);
       ++active;
     }
+  spectral.clock += n;
   live.activeVoices.store(active, std::memory_order_relaxed);
 
   // back to the host rate
