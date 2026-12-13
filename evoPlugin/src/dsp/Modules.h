@@ -42,18 +42,33 @@ inline float evoTime(float v) { return 0.0005f * std::exp(clampf(v, 0.f, 127.f) 
 
 // ---------------------------------------------------------------------------
 // Delay-ADSR, computed by the DSP at control rate like on the Evolver.
-// Exp mode: an internal linear ramp shaped by a power law. Fitted on the kick
-// recording (assets/kick.aif): the decay is NOT a pure exponential, the gain
-// ratio per period drops from 0.92 to 0.73 and the curve reaches zero in a
-// finite time -> (1 - t/T)^2.25. Attack is the mirror curve (fast start).
+//
+// Exp mode, measured on a real Evolver (assets/kick.aif, nine hits of a
+// sequenced kick, half-cycle tracking; dspLab/evo_envelope.py does it again):
+//   - the pitch sweep in octaves gives an envelope without any VCA in the way:
+//     an exponential, tau 30 ms, aimed slightly below zero, which it therefore
+//     reaches in a finite time (residual 9 thousandths of an octave);
+//   - the loudness is the same exponential (tau 100 ms) through a tanh: the
+//     first 120 ms are flat because the VCA saturates, and the harder hits are
+//     flat for longer by a pure time shift (residual 0.15 dB over 30 dB).
+// The former (1 - t/T)^2.25 read that flat part as the shape of the envelope
+// (45 thousandths of an octave and 1.6 dB off): slow start, then a tail cut
+// short, on the filter and envelope 3 as well.
+//
+// The time constant is set so that a decay is 20 dB down at the same moment as
+// before: the times of the presets keep their meaning. What the recordings do
+// not show is the attack (saturated from the first millisecond) and the
+// milliseconds behind a parameter value: evoTime and the attack curve are
+// still estimates.
 // Lin mode: straight segments. Times are full-scale times (rate based).
 struct Envelope
 {
   enum Stage { kIdle, kDelay, kAttack, kDecay, kSustain, kRelease };
-  static constexpr float kExpPow = 2.25f;
+  static constexpr float kUnder = 1.f / 128.f; // how far below its end a segment aims
+  static constexpr float kTau = 0.2866f;       // time constant / evoTime
   Stage stage = kIdle;
   float level = 0.f;
-  float x = 0.f; // internal ramp for exp mode
+  float x = 0.f; // internal ramp of the exp attack
   float delayLeft = 0.f;
   float sr = 48000.f;
 
@@ -66,11 +81,26 @@ struct Envelope
   }
   void gateOff()
   {
-    if (stage == kIdle) return;
-    stage = kRelease;
-    x = std::pow(clampf(level, 0.f, 1.f), 1.f / kExpPow);
+    if (stage != kIdle) stage = kRelease;
   }
   void reset() { stage = kIdle; level = 0.f; x = 0.f; }
+
+  // a whole exp fall from 1 to 0 over k = 0..1 (drawing)
+  static float fallShape(float k) { return (1.f + kUnder) * std::pow(kUnder / (1.f + kUnder), k) - kUnder; }
+
+  // one control step towards `end`; true once it is reached
+  bool fall(float end, float dt, float time, bool linear)
+  {
+    if (linear) level -= dt / time;
+    else
+    {
+      const float aim = end - kUnder;
+      level = aim + (level - aim) * std::exp(-dt / (kTau * time));
+    }
+    if (level > end) return false;
+    level = end;
+    return true;
+  }
 
   // a,d,r in Evolver units (0..110), s 0..1. Advances dt seconds.
   float process(float dt, float a, float d, float s, float r, bool linear)
@@ -92,38 +122,16 @@ struct Envelope
           const float u = clampf(1.f - x, 0.f, 1.f);
           level = 1.f - u * u;
         }
-        if (level >= 1.f || x >= 1.f) { level = 1.f; x = 1.f; stage = kDecay; }
+        if (level >= 1.f) { level = 1.f; stage = kDecay; }
         break;
       }
       case kDecay:
-      {
-        const float t = evoTime(d);
-        if (linear)
-        {
-          level -= dt / t;
-          if (level <= s) { level = s; stage = kSustain; }
-        }
-        else
-        {
-          x -= dt / t;
-          if (x <= 0.f) { x = 0.f; level = s; stage = kSustain; }
-          else level = s + (1.f - s) * std::pow(x, kExpPow);
-        }
+        if (fall(s, dt, evoTime(d), linear)) stage = kSustain;
         break;
-      }
       case kSustain: level = s; break;
       case kRelease:
-      {
-        const float t = evoTime(r);
-        if (linear) level -= dt / t;
-        else
-        {
-          x -= dt / t;
-          level = x > 0.f ? std::pow(x, kExpPow) : 0.f;
-        }
-        if (level <= 0.f) { level = 0.f; stage = kIdle; }
+        if (fall(0.f, dt, evoTime(r), linear)) stage = kIdle;
         break;
-      }
     }
     return level;
   }

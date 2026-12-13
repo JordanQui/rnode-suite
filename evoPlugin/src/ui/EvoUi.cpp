@@ -742,7 +742,7 @@ void EnvGraph::paint(Graphics& g)
   const float unit = a.getWidth() / (wd + wa + wdc + ws + wr);
   auto X = [&](float u) { return a.getX() + u * unit; };
   auto Y = [&](float lvl) { return a.getBottom() - lvl * a.getHeight(); };
-  auto curve = [&](float u) { return lin ? u : std::pow(u, Envelope::kExpPow); };
+  auto curve = [&](float u) { return lin ? u : Envelope::fallShape(1.f - u); };
 
   Path p;
   float u = 0.f;
