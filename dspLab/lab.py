@@ -12,6 +12,10 @@ import numpy as np
 from scipy import signal
 
 RATES = [44100, 48000, 96000, 192000]
+# sample players load in the background: without a pause they are measured silent
+WAIT = {"GranuSynth": "1500", "KryptSynth": "1500"}
+# instruments whose pads do not cover the notes of the patterns
+NOTE = {"KryptSynth": "36"}
 EFFECTS = {"CloudFX", "MasterFX", "UPS 5000 - TME 5310"}
 eps = 1e-12
 
@@ -131,14 +135,16 @@ def scan(lab, plugins, out, only):
         prog = names(lab, plug)
         sub = sorted({prog[int(round(i))] for i in np.linspace(0, len(prog) - 1, min(12, len(prog)))})
         src = ["--input", "burst"] if fx else []
+        wait = ["--wait", WAIT[name]] if name in WAIT else []
+        wait += ["--note", NOTE[name]] if name in NOTE else []
         s = ",".join(map(str, sub))
-        recs = run(lab, plug, out, "--sr", ",".join(map(str, RATES)), "--programs", s, "--pattern", "note", *src)
+        recs = run(lab, plug, out, "--sr", ",".join(map(str, RATES)), "--programs", s, "--pattern", "note", *src, *wait)
         if fx:
-            recs += run(lab, plug, out, "--sr", "48000,192000", "--programs", s, "--pattern", "high", "--input", "sine:4987:0.5")
+            recs += run(lab, plug, out, "--sr", "48000,192000", "--programs", s, "--pattern", "high", "--input", "sine:4987:0.5", *wait)
         else:
-            recs += run(lab, plug, out, "--sr", "48000,192000", "--programs", s, "--pattern", "high")
-            recs += run(lab, plug, out, "--programs", s, "--pattern", "multi")
-        recs += run(lab, plug, out, "--programs", ",".join(map(str, prog)), "--pattern", "hits", *src)
+            recs += run(lab, plug, out, "--sr", "48000,192000", "--programs", s, "--pattern", "high", *wait)
+            recs += run(lab, plug, out, "--programs", s, "--pattern", "multi", *wait)
+        recs += run(lab, plug, out, "--programs", ",".join(map(str, prog)), "--pattern", "hits", *src, *wait)
         recs = [measure(out, r) for r in recs]
         with open(os.path.join(out, name + ".json"), "w") as h:
             json.dump(recs, h, indent=0)

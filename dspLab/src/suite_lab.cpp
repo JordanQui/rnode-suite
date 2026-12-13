@@ -21,6 +21,7 @@
 //   --set "Name=normalised value"   host parameter, repeatable
 //   --input sine:F:AMP | burst | none     signal for the effects
 //   --offline       non-realtime render
+//   --wait MS       time for background loaders before the render (0)
 //   --nowav         measures only
 //
 // Writes one interleaved stereo float32 file per render (<name>.f32) and one
@@ -78,6 +79,7 @@ struct Options
   juce::String pattern = "note", input = "none";
   int note = -1, block = 128;
   double seconds = 2;
+  int waitMs = 0; // real time given to background loaders (samples) before the render
   std::vector<std::pair<juce::String, float>> sets;
 };
 
@@ -162,6 +164,8 @@ int render(const juce::String& path, const juce::File& out, Options o)
           if (q->getName(128) == name) { q->setValueNotifyingHost(v); ok = true; }
         if (!ok) std::fprintf(stderr, "no parameter \"%s\"\n", name.toRawUTF8());
       }
+      // no audio meanwhile: the render stays the same from one run to the next
+      if (o.waitMs > 0) juce::MessageManager::getInstance()->runDispatchLoopUntil(o.waitMs);
       settle(int(0.4 * sr / o.block));
 
       const auto events = makePattern(o);
@@ -400,6 +404,7 @@ int main(int argc, char** argv)
     else if (k == "--block") o.block = v().getIntValue();
     else if (k == "--input") o.input = v();
     else if (k == "--offline") o.offline = true;
+    else if (k == "--wait") o.waitMs = v().getIntValue();
     else if (k == "--nowav") o.wav = false;
     else if (k == "--set") { const auto s = v(); o.sets.push_back({s.upToLastOccurrenceOf("=", false, false), s.fromLastOccurrenceOf("=", false, false).getFloatValue()}); }
     else { std::fprintf(stderr, "unknown option %s\n", k.toRawUTF8()); return 1; }
