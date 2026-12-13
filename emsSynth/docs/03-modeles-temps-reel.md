@@ -92,7 +92,10 @@ Inverseurs de gain −2,08, offset −66 mV, limités aux rails de l'amplificate
 1. Colonne A (C), puis le suiveur Q12 (gain 0,9906).
 2. Réseau de tonalité en composants (C16, R36–R38, C17, C18, VR29), avec une charge au point Kp ajustée à 16 362 Ω. L'erreur est de 0,01 dB sur toute la course du bouton Filter.
 3. VCA : table 2D de gain (Level × tension de colonne O, 21 × 15 points ngspice), interpolée en log. Le cadran Level est lissé par C103 10 µF sur le Thévenin du curseur.
-4. Ampli au repos à 6,671 V, limites mesurées −7,40 / +9,68 V. Le coude de la limitation est une approximation (H-RT2).
+4. Ampli (`OutputAmp`) : le circuit Q14 / C19 / Q15 / 741 réduit à deux états, la charge de C19 (16 µF) et la tension du nœud P2 (C20 1 nF, R47). Repos 6,671 V, butées −7,40 / +9,68 V, balayage du 741 0,5 V/µs. La table de gain donne la conductance du canal de Q14.
+   - Dans la plage du 741, le courant de Q15 est fixe : tout ce qui part par C19 revient par R48. Aucun calcul itératif.
+   - En butée, la boucle est ouverte. L'émetteur de Q15 ne conduit que dans un sens : la surcharge charge C19, et P2 part vers −9 V. La sortie reste collée en haut 10 à 25 ms après un coup fort, puis le son revient.
+   - Vérification : `spice/check_out.py <ems_out_check>` (18 sinus, 2 salves). Erreur d'onde en surcharge −13 à −35 dB (96 kHz), contre −1 à −19 dB pour l'ancienne limitation statique. H2 à ±0,6 dB de ngspice dès que l'ampli écrête ; l'ancienne loi en donnait 1 à 24 dB de moins.
 5. Retour vers la ligne 1 (2) par C107 1 µF / R309 18 kΩ, haut-parleur coupé.
 6. Sorties signal par C22, puis le réseau de panoramique, résolu avec les deux canaux ensemble (R43/R44, VR32, R52–R55, charge de ligne 10 kΩ, H-OUT3).
 
@@ -115,7 +118,7 @@ Inverseurs de gain −2,08, offset −66 mV, limités aux rails de l'amplificate
 | H-OSC4 | Le secteur de 2/3 de course du cadran vernier est placé de sorte que le trimmer soit à mi-course pour 261 Hz à 6 (osc) / 5 (filtre) | position absolue des cadrans de fréquence | `extract_osc.py`, `extract_filter.py` |
 | H-OSC5 | R227 = 15 kΩ (note de marge) : avec 27 kΩ, aucune paire R226/R228 ne centre Shape 5 | forme de l'osc 2 | `osc2.cir` |
 | H-RT1 | Forme d'onde des oscillateurs prise à la fréquence de référence | retour de rampe < 1 % jusqu'à 10 kHz | `Osc.h` |
-| H-RT2 | Coude de limitation de l'ampli de sortie : x/(1+|x/H|⁴)^¼ entre les limites mesurées | forme de l'écrêtage, pas ses niveaux | `Modules.h` |
+| H-RT2 | (levée) Le coude de limitation de l'ampli de sortie est remplacé par le circuit. Reste approché : Ebers-Moll sans effet Early pour Q15, saturation à VCE = 60 mV, pas de limite de courant du 741 | quelques dB sur H3 en surcharge extrême | `Modules.h` |
 | H-ROW1 | Lignes 5/6 (osc 3) : curseurs directs, pas de résistance série lue sur les dessins | charge de la matrice par l'osc 3 | `Engine.h` |
 | H-NZ2 | Densité de bruit 28 µV/√Hz, calibrée sur l'alignement (3 V c-c) | niveau du bruit | `MiscTables.h` |
 | H-MIDI2 | KEY hors colonnes de fréquence : 0,25 V/octave | ampleur de KEY sur L, D, O… | `Engine.h` |

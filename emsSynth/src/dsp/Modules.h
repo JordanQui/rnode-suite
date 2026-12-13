@@ -98,10 +98,147 @@ struct InputAmp
   }
 };
 
+// ---------------------------------------------------------- output amplifier
+// Q14 (JFET used as a resistance), C19, Q15 and the 741 of outamp.cir: the
+// circuit itself, reduced to its two states.
+//   - the emitter of Q15 follows Kp / 6. Its current is fixed by R47 as long as
+//     the 741 is in its range, so whatever leaves the emitter through C19 and Q14
+//     comes back through R48 100k: out = e15 + R48 (I0 - iC19);
+//   - once the output hits a rail the loop is open. The emitter of Q15 only
+//     conducts one way: C19 is charged by the overload, and the collector node P2
+//     (C20 1n, discharged by R47) runs away towards -9 V. After a loud hit the
+//     output stays at the top rail until both are back: 10 to 25 ms of silence,
+//     then the sound returns. That is the "blocking" of the real amplifier, and
+//     the asymmetry is where its even harmonics come from.
+// The only nonlinear solve is one unknown (e15), during the overload only.
+class OutputAmp
+{
+public:
+  static constexpr double kR48 = 100e3, kR42 = 470e3, kR47 = 150e3, kC20 = 1.01e-9;
+  static constexpr double kBeta = 1.304e-3, kLambda = 2.25e-3;      // 2N5163 card
+  static constexpr double kVt = 0.025865, kIe0 = 6.02e-5;           // Q15 standing current
+  static constexpr double kRb = 2.5e3;                              // R45 // R46
+  static constexpr double kVe0 = 0.6426;                            // e15 at rest (ngspice .op)
+  // Kp on the gate of Q14, through R39 220k, Q13 and the divider of PR4: halves
+  // the drain voltage seen by the channel and so linearises it
+  static constexpr double kGate = 0.0716;
+  double C19 = 16e-6;
+
+  void prepare(double sampleRate)
+  {
+    dt = 1.0 / sampleRate;
+    reset();
+  }
+  void reset()
+  {
+    vC = -kVe0;
+    ve = kVe0;
+    p2 = out = 0.0;
+    state = 0;
+  }
+  // gain of the stage at 1 kHz (table) -> conductance of the channel of Q14
+  void setGain(double g1k)
+  {
+    const double g = std::max((6.0 * (g1k + kR48 * (5.0 / 6.0) / kR42) - 1.0) / kR48, 0.0);
+    const double r = 1.0 / std::max(g, 1e-9), xc = 1.0 / (2.0 * 3.14159265358979 * 1000.0 * C19);
+    const double z = r > 2.0 * xc ? std::sqrt(r * r - xc * xc) : r;
+    vov0 = 1.0 / (2.0 * kBeta * z);
+  }
+
+  // kp: the tone network output. Returns out - rest.
+  double process(double kp)
+  {
+    // slew rate of the 741, 0.5 V/us: what rounds the corners of the overload
+    const double step = 0.5e6 * dt;
+    out += clampd(target(kp) - out, -step, step);
+    return out;
+  }
+
+private:
+  // where the loop wants the output
+  double target(double kp)
+  {
+    const double vov = vov0 + kGate * kp, vb = kp * (1.0 / 6.0);
+    const double rest = tables::kOutDc, I0R = rest - kVe0;
+    double g;
+    auto current = [&](double e) { // C19, towards the emitter
+      const double n19 = e + vC;
+      return (kp - n19) * (1.0 / kR42) - channel(n19, vov, g);
+    };
+    if (state == 0)
+    {
+      ve = vb + kVe0;
+      const double i = current(ve), want = ve + I0R - kR48 * i;
+      if (want <= tables::kOutClipHi && want >= tables::kOutClipLo)
+      {
+        vC += dt * i / C19;
+        return want - rest;
+      }
+      state = want > rest ? 1 : -1;
+      p2 = 0.0;
+    }
+    // rail: out is fixed, the emitter finds its own voltage
+    const double lim = state > 0 ? tables::kOutClipHi : tables::kOutClipLo;
+    // Unknown: u, the junction voltage of Q15 in thermal voltages from rest. At the
+    // bottom rail the transistor saturates: what its collector does not take
+    // (R47) leaves by the base, through R45 // R46. The function is increasing
+    // and the start is above the root: Newton comes down from there. The step
+    // back up is bounded (the channel of Q14 is slightly concave).
+    const double e0 = vb + kVe0, icSat = 9.6 / kR47, rb = state < 0 ? kRb : 0.0;
+    const double j0 = current(e0) + (lim - e0) * (1.0 / kR48);
+    double u = j0 > kIe0 ? std::log(j0 * (1.0 / kIe0)) : 0.0, i = 0.0, ie = 0.0;
+    for (int k = 0; k < 20; ++k)
+    {
+      ie = kIe0 * std::exp(u);
+      const double over = ie > icSat ? rb : 0.0;
+      ve = e0 + kVt * u + over * (ie - icSat);
+      i = current(ve);
+      const double f = ie - i - (lim - ve) * (1.0 / kR48);
+      const double df = ie + (1.0 / kR42 + g + 1.0 / kR48) * (kVt + over * ie);
+      const double d = std::max(f / df, -0.5);
+      u -= d;
+      if (std::abs(d) < 1e-4) break;
+    }
+    vC += dt * i / C19;
+    const double was = p2;
+    p2 = (p2 + dt / kC20 * (ie - 9.0 / kR47)) / (1.0 + dt / (kC20 * kR47));
+    p2 = std::min(p2, ve - 0.06); // Q15 saturates
+    if ((state > 0) ? p2 < 0.0 : p2 > 0.0) return lim - rest;
+    // the 741 is back in its range, part of the way through this sample
+    const double t = std::abs(was) / std::max(std::abs(was - p2), 1e-12);
+    state = 0;
+    p2 = 0.0;
+    ve = vb + kVe0;
+    const double want = clampd(ve + I0R - kR48 * current(ve), tables::kOutClipLo, tables::kOutClipHi);
+    return lim + (1.0 - std::min(t, 1.0)) * (want - lim) - rest;
+  }
+
+  // drain current of Q14 (source at 0 V, either polarity) and its conductance
+  static double channel(double vds, double vov, double& g)
+  {
+    if (vds >= 0.0)
+    {
+      if (vov <= 0.0) { g = 0.0; return 0.0; }
+      const double l = kBeta * (1.0 + kLambda * vds);
+      if (vds < vov) { g = 2.0 * l * (vov - vds); return l * vds * (2.0 * vov - vds); }
+      g = kBeta * kLambda * vov * vov;
+      return l * vov * vov;
+    }
+    const double vd = vov - vds; // drain and source swap
+    if (vd <= 0.0) { g = 0.0; return 0.0; }
+    if (vov > 0.0) { g = 2.0 * kBeta * vd; return kBeta * vds * (2.0 * vov - vds); }
+    g = 2.0 * kBeta * vd;
+    return -kBeta * vd * vd;
+  }
+
+  double dt = 1.0 / 96000.0, vC = -kVe0, ve = kVe0, p2 = 0.0, vov0 = 0.0, out = 0.0;
+  int state = 0; // 0 linear, +1 / -1 at the top / bottom rail
+};
+
 // ---------------------------------------------------------- output channel
 // Column A (C) -> Q12 follower -> tone network (components, load at Kp fitted)
 // -> VCA (gain table against Level and column O, outamp.cir) -> amplifier
-// (rest 6.67 V, clip limits measured, H-RT2: knee shape) -> row 1 (2) through
+// (OutputAmp: rest 6.67 V, rails measured) -> row 1 (2) through
 // C107 1 uF / R309 18k (speaker switched out) and the signal outputs through
 // C22 and the pan network (solved with both channels by the engine).
 class OutputChannel
@@ -128,6 +265,7 @@ public:
     hpRow.set(part.C107 * (part.R309 + 13e3), fs);
     hpJ.set(part.C22 * 1.5e3, fs);
     hpRow.reset(); hpJ.reset();
+    amp.prepare(fs);
     w33 = -1.0;
     lastFilter = lastLevel = -1.0;
     lastW33 = -1.0; lastColO = -1e9;
@@ -164,14 +302,9 @@ public:
     {
       lastW33 = w33; lastColO = colO;
       const double lvEq = std::log1p(80.0 * w33 / 12.0) * (10.0 / std::log(81.0));
-      gVca = vca(lvEq, colO);
+      amp.setGain(vca(lvEq, colO));
     }
-    const double x = gVca * kp;
-    // amplifier limits around the rest point (knee: H-RT2)
-    const double top = tables::kOutClipHi - tables::kOutDc, bot = tables::kOutDc - tables::kOutClipLo;
-    const double H = x >= 0.0 ? top : bot;
-    const double q = (x / H) * (x / H);
-    const double y = x / std::sqrt(std::sqrt(1.0 + q * q));
+    const double y = amp.process(kp);
     rowSrc = hpRow.process(y);
     jSrc = hpJ.process(y);
     return y;
@@ -197,7 +330,8 @@ private:
   int eHi = 0, eLo = 0;
   double fs = 48000.0, w33 = -1.0;
   double lastFilter = -1.0, lastLevel = -1.0, target = 0.0, kLevel = 0.0;
-  double lastW33 = -1.0, lastColO = -1e9, gVca = 0.0;
+  double lastW33 = -1.0, lastColO = -1e9;
+  OutputAmp amp;
   OnePoleHP hpRow, hpJ;
 };
 

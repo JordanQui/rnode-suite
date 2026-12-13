@@ -14,7 +14,7 @@ endif()
 add_library(ems_dsp INTERFACE)
 target_include_directories(ems_dsp INTERFACE src)
 
-foreach(tool render env_sim env_law filter_check profile_dump)
+foreach(tool render env_sim env_law filter_check profile_dump out_check)
   add_executable(ems_${tool} tools/${tool}.cpp)
   target_link_libraries(ems_${tool} PRIVATE ems_dsp)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
