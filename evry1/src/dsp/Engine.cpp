@@ -55,7 +55,7 @@ void Engine::reset()
   {
     v.slot.destroy();
     v.synth = nullptr;
-    v.active = v.held = v.listening = false;
+    v.active = v.held = v.listening = v.tail = false;
     v.dist.reset();
   }
   chMod.fill(0.);
@@ -98,6 +98,10 @@ void Engine::startVoice(Voice& v, int ch, int note, Real vel)
   const auto& spec = synthSpec(idx);
   v.synthIndex = idx;
   v.synth = v.slot.create(idx);
+  v.offset = blockPos; // 1..kB
+  v.tail = false;
+  std::fill(std::begin(v.lateL), std::end(v.lateL), 0.);
+  std::fill(std::begin(v.lateR), std::end(v.lateR), 0.);
   v.active = v.held = v.listening = true;
   v.releasePending = false;
   v.blocks = 0;
@@ -146,12 +150,12 @@ void Engine::noteOn(int ch, int note, Real vel)
   const int limit = std::clamp(pi(ParamId::voices), 1, kMaxVoices - 2);
   int sounding = 0;
   for (auto& v : voices)
-    if (v.active && v.fade == 0) ++sounding;
+    if (v.active && !v.tail && v.fade == 0) ++sounding;
   if (sounding >= limit)
   {
     Voice* oldest = nullptr;
     for (auto& v : voices)
-      if (v.active && v.fade == 0 && (oldest == nullptr || v.age < oldest->age)) oldest = &v;
+      if (v.active && !v.tail && v.fade == 0 && (oldest == nullptr || v.age < oldest->age)) oldest = &v;
     if (oldest)
     {
       oldest->fade = kFadeBlocks;
@@ -277,6 +281,16 @@ void Engine::renderBlock(Real* L, Real* R)
   Real distPeak = 0.;
   for (auto& v : voices)
   {
+    if (v.tail) // the voice has ended, its delayed output has not
+    {
+      for (int i = 0; i < v.offset; ++i)
+      {
+        L[i] += v.lateL[i];
+        R[i] += v.lateR[i];
+      }
+      v.tail = v.active = false;
+      continue;
+    }
     if (!v.active || v.synth == nullptr) continue;
     ++active;
     ++v.blocks;
@@ -292,6 +306,11 @@ void Engine::renderBlock(Real* L, Real* R)
     {
       c.freq *= std::pow(2., (v.tol.tuneSemis(an, 0) + an * v.jitter.process(dt)) / 12.);
       c.timeScale = v.tol.timeFactor(an, 0);
+    }
+    for (int i = 0; i < v.offset; ++i)
+    {
+      L[i] += v.lateL[i];
+      R[i] += v.lateR[i];
     }
     Real l[kB], r[kB];
     const bool alive = v.synth->block(c, l, r);
@@ -321,16 +340,28 @@ void Engine::renderBlock(Real* L, Real* R)
         x *= fg;
         y *= fg;
       }
-      L[i] += x;
-      R[i] += y;
+      const int at = i + v.offset;
+      if (at < kB)
+      {
+        L[at] += x;
+        R[at] += y;
+      }
+      else
+      {
+        v.lateL[at - kB] = x;
+        v.lateR[at - kB] = y;
+      }
     }
     // doneAction 2, or a stolen voice at the end of its fade
-    if (!alive) v.active = false;
-    else if (v.fade > 0 && --v.fade == 0) v.active = false;
-    if (!v.active)
+    bool ended = !alive;
+    if (alive && v.fade > 0 && --v.fade == 0) ended = true;
+    if (ended)
     {
       v.slot.destroy();
       v.synth = nullptr;
+      v.held = v.listening = v.releasePending = false;
+      v.tail = v.offset > 0;
+      v.active = v.tail; // the slot is kept for the block that ends the sound
     }
   }
   live.voices.store(active, std::memory_order_relaxed);
@@ -436,6 +467,12 @@ void Engine::renderBlock(Real* L, Real* R)
     }
   }
   live.peak.store(std::max(float(peak), live.peak.load(std::memory_order_relaxed) * 0.97f), std::memory_order_relaxed);
+}
+
+double Engine::latency() const
+{
+  const double block = double(kB) * hostSr / kSR;
+  return block + (resampler.isBypassed() ? 0. : double(Resampler::kHalf) * hostSr / kSR);
 }
 
 void Engine::process(Real* outL, Real* outR, int n)

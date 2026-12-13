@@ -276,8 +276,9 @@ void Engine::process(float* outL, float* outR, int n)
     const int need = len * osFactor;
     while (fifoFill < need)
     {
-      renderBlock(fifoL + fifoFill, fifoR + fifoFill, block);
-      fifoFill += block;
+      const int b = rnode::controlBlock(need - fifoFill, block);
+      renderBlock(fifoL + fifoFill, fifoR + fifoFill, b);
+      fifoFill += b;
     }
     float* L = outL + done;
     float* R = outR + done;

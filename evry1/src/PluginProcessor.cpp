@@ -104,6 +104,7 @@ void EvryProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
   engine.prepare(sampleRate);
   scratch.setSize(2, std::max(kScratch, samplesPerBlock), false, false, true);
   sliceMidi.ensureSize(4096);
+  setLatencySamples(juce::roundToInt(engine.latency()));
 }
 
 // ===========================================================================

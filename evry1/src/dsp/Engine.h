@@ -87,6 +87,8 @@ public:
   void setTuningTable(const Real* table) { std::copy(table, table + 128, tuningTable.begin()); }
 
   void process(Real* outL, Real* outR, int n);
+  // host samples: one control block, plus the resampler
+  double latency() const;
 
   LiveState live;
 
@@ -108,6 +110,13 @@ private:
     ac::AsymStage vca;
     DistortionGate dist;
     int fade = 0;            // stolen: blocks of fade left
+    // Position of the note inside the control block it was played in. The
+    // SynthDefs run on whole blocks, as in scsynth: the voice starts with the
+    // next block and its output is delayed by this much, so every note sounds
+    // exactly one block after it was played instead of 0 to 1.3 ms after.
+    int offset = 0;
+    Real lateL[kB]{}, lateR[kB]{}; // the end of the last block, still to be heard
+    bool tail = false;             // ended: only that is left
   };
 
   Real effAmp(Real raw) const;

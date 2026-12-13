@@ -518,12 +518,13 @@ void EvolverEngine::process(float* outL, float* outR, int n)
   {
     const int len = std::min(kHostChunk, n - done);
     const int need = len * osFactor;
-    // the engine always renders whole control blocks (steady ~1.5 kHz
-    // control rate whatever the host buffer size)
+    // control blocks of ~0.7 ms, cut at the end of the request: the caller
+    // splits the buffer at the MIDI events, so a note starts on its sample
     while (fifoFill < need)
     {
-      renderBlock(fifoL + fifoFill, fifoR + fifoFill, block);
-      fifoFill += block;
+      const int b = rnode::controlBlock(need - fifoFill, block);
+      renderBlock(fifoL + fifoFill, fifoR + fifoFill, b);
+      fifoFill += b;
     }
     float* L = outL + done;
     float* R = outR + done;
