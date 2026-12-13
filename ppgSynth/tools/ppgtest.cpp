@@ -148,12 +148,15 @@ int main()
   {
     // single harmonic table: wave k = harmonic k + 1, clean DAC
     Rig r(16);
+    // (and no analog stages: at 100 they add 3 % of harmonics, on purpose)
     r.eng->setParam(oscDac, double(kDacClean));
+    r.eng->setParam(analog, 0.);
     r.eng->noteOn(0, 69, 0.8);
     auto x = r.run(0.6);
     std::vector<double> tail(x.end() - 16384, x.end());
     const double a1 = amplitudeAt(tail, 440.0, r.sr);
-    check(a1 > 0.05 && db(amplitudeAt(tail, 880.0, r.sr) / a1) < -60.0, "A4 on wave 0 of Single Harm.: a 440 Hz sine");
+    check(a1 > 0.05 && db(amplitudeAt(tail, 880.0, r.sr) / a1) < -60.0, "A4 on wave 0 of Single Harm.: a 440 Hz sine (amplitude " + juce::String(a1, 3) + ", 2nd harmonic "
+              + juce::String(db(amplitudeAt(tail, 880.0, r.sr) / a1), 1) + " dB)");
     r.eng->setParam(waveA, 2.);
     x = r.run(0.4);
     tail.assign(x.end() - 16384, x.end());
