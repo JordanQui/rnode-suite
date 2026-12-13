@@ -1,0 +1,91 @@
+* EMS Synthi AKS - Power supply (mains pack + regulators on board A).
+* Transcribed from: service manual p.41 (Synthi A, "ALL 2N5172 NOW BC169C") and p.42 (text);
+* clean drawing VCS3 p.77 for comparison.
+*
+* Node 0 is the synthesized 0 V of the instrument. The bridge output is floating: its
+* negative end A1 IS the -9 V rail (m9); its positive end feeds, through R301 15R:
+*  - Q110 TIP31 pre-regulator: base held 2 diodes (D48 / D49 HS1395) above +12 V by R5 1k,
+*    emitter -> R302 (5R6 // 5R6 // 15R, S.O.T.) -> +12 V: a current source of
+*    (2 V_D - V_BE) / R302 ~ 0.26 A into the +12 V node;
+*  - Q1 BFY41 follower (collector R9 15R), base on +12 V: the +11 V rail of the output
+*    amplifiers (and reverb, out of scope).
+* +12 V shunt regulator: D5 HS2062 (6.2 V) + R1 1k reference on Q2 (2N4288) emitter; Q2 base
+*  on R7 1k5 / R8 1k with PR1 10k across (wiper on the junction); Q2 collector -> R2 470 ->
+*  Q3 / Q4 (2N5172 / BFY41) Darlington, R3 2k7 // C2 10n, R4 330; collector through R6 50R
+*  5 W from +12 V: the shunt dumps into 0 V what the loads do not take.
+* 0 V shunt regulator: Q5 (2N4288) emitter on 0 V, base on R14 2k7 / R15 1k8 with PR2 10k
+*  across, fed from +12 V through D6 1N4148 down to -9 V; Q5 collector -> R10 470 -> Q6 / Q7
+*  (2N5172 / BFY51), R11 2k7 // C4 10n, R12 (value not legible, 330 as R4: H-PS3), collector
+*  through R13 33R 5 W from 0 V. C3 / C5 100u across the rails.
+* Not legible / not given (hypotheses, docs/02): transformer secondary, winding resistance
+*  (H-PS2: secondary set for ~30 V on C102 at nominal mains, from the 35 V rating of C102 and
+*  the +10 % / -23 % regulation range of p.42), R12 (H-PS3), D48 / D49 type (silicon
+*  diodes, drawn as diodes: 1N4148 card).
+* Manual p.42 names PR2 for +12 V and PR1 for -9 V; on the drawing PR1 is in the +12 V loop
+*  and PR2 in the 0 V loop. The alignment tool sets both rails; the names are not used.
+* Parameters: mains (1 = nominal), vsec (secondary peak at nominal), pr1, pr2, il12 / il9 /
+*  il11 load currents (+12 -> 0, 0 -> -9, +11 -> -9), r302.
+.include ../models/ems_models.lib
+.param mains=1 vsec=37.5 rtr=1 pr1=0.461 pr2=0.571 il12=0.19 il9=0.197 il11=0.022 r302=1.3 r12=330
+
+* ---- mains pack ----
+Vsec s1 s2 SIN(0 {vsec*mains} 50)
+Rtr s2 s3 {rtr}
+Rleak s1 m9 100meg
+D1 s1 ur D1N4001
+D2 s3 ur D1N4001
+D3 m9 s1 D1N4001
+D4 m9 s3 D1N4001
+C101 ur m9 1000u
+R301 ur a2 15
+C102 a2 m9 2400u
+C1 a2 m9 2.5u
+
+* ---- pre-regulator ----
+R5 a2 b110 1k
+D48 b110 d48 D1N4148
+D49 d48 p12 D1N4148
+Q110 a2 b110 e110 QTIP31
+R302 e110 p12 {r302}
+
+* ---- +12 V shunt regulator ----
+D5 e2 p12 DHS2062
+R1 e2 0 1k
+Rr7 p12 b2 1.5k
+Rr8 b2 0 1k
+Rpr1a p12 b2 {10k*pr1+1}
+Rpr1b b2 0 {10k*(1-pr1)+1}
+Q2 c2 b2 e2 QBC560B
+R2 c2 b3 470
+R3 b3 0 2.7k
+C2 b3 0 10n
+Q3 c4 b3 e3 Q2N5172
+R4 e3 0 330
+Q4 c4 e3 0 QBFY41
+R6 p12 c4 50
+C3 p12 0 100u
+
+* ---- 0 V shunt regulator ----
+D6 p12 t6 D1N4148
+R14 t6 b5 2.7k
+R15 b5 m9 1.8k
+Rpr2a t6 b5 {10k*pr2+1}
+Rpr2b b5 m9 {10k*(1-pr2)+1}
+Q5 c5 b5 0 QBC560B
+R10 c5 b6 470
+R11 b6 m9 2.7k
+C4 b6 m9 10n
+Q6 c7 b6 e6 Q2N5172
+R12 e6 m9 {r12}
+Q7 c7 e6 m9 QBFY51
+R13 0 c7 33
+C5 0 m9 100u
+
+* ---- +11 V for the output amplifiers ----
+R9 a2 c1 15
+Q1 c1 p12 p11 QBFY41
+
+* ---- loads (module currents measured on the netlists, docs/02) ----
+Il12 p12 0 {il12}
+Il9 0 m9 {il9}
+Il11 p11 m9 {il11}

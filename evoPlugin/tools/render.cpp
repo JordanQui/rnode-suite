@@ -93,6 +93,15 @@ int main(int argc, char** argv)
   const int total = int(seconds * sr);
   std::vector<float> L((size_t)total), R((size_t)total);
   const float hold = std::getenv("HOLD") ? float(std::atof(std::getenv("HOLD"))) : 0.08f;
+  auto envf = [](const char* k, float d) { return std::getenv(k) ? float(std::atof(std::getenv(k))) : d; };
+  const float vel = envf("VEL", 0.8f), press = envf("PRESS", -1.f), pressRise = envf("PRESSRISE", 0.f);
+  const float slide = envf("SLIDE", -1.f);
+  // chord notes: STAGGER s between the note-ons, RELSTAGGER s earlier release
+  // for each later note (play / release order tests), SLIDESTEP added to the
+  // slide of each later note
+  const float stagger = envf("STAGGER", 0.f), relStagger = envf("RELSTAGGER", 0.f);
+  const float slideStep = envf("SLIDESTEP", 0.f);
+  const float wheel = envf("MW", -1.f); // mod wheel (CC1, channel 1) for the whole render
   // AT="time:param=value[,time:param=value...]": parameter changes during the render
   std::vector<std::tuple<float, int, float>> changes;
   if (const char* at = std::getenv("AT"))
@@ -117,6 +126,12 @@ int main(int argc, char** argv)
       start = end + 1;
     }
   }
+  if (wheel >= 0.f) e.controller(0, 1, wheel);
+  // MWRAMP="t0,t1": the wheel rises from 0 to MW between t0 and t1 instead
+  float mwT0 = 0.f, mwT1 = 0.f;
+  if (const char* r = std::getenv("MWRAMP")) std::sscanf(r, "%f,%f", &mwT0, &mwT1);
+  // ATMASTER=1: PRESS is sent on channel 1 (aftertouch of a regular keyboard)
+  const bool atMaster = envf("ATMASTER", 0.f) > 0.5f;
   int pos = 0;
   while (pos < total)
   {
@@ -128,10 +143,27 @@ int main(int argc, char** argv)
     {
       for (size_t c = 0; c < chord.size(); ++c)
       {
-        if (t >= t0 && t < t1) e.noteOn(int(c + 1) % 16, chord[c], 0.8f);
-        if (t + hold >= t0 && t + hold < t1) e.noteOff(int(c + 1) % 16, chord[c]);
+        const float on = t + float(c) * stagger, off = t + hold - float(c) * relStagger;
+        if (on >= t0 && on < t1)
+        {
+          // MPE controller emulation: VEL (strike), PRESS (pressure, may
+          // ramp up over PRESSRISE seconds), SLIDE (CC74)
+          const int ch = int(c + 1) % 16;
+          e.noteOn(ch, chord[c], vel);
+          if (slide >= 0.f) e.controller(ch, 74, std::clamp(slide + float(c) * slideStep, 0.f, 1.f));
+        }
+        if (off >= t0 && off < t1) e.noteOff(int(c + 1) % 16, chord[c]);
       }
     }
+    if (press >= 0.f)
+      for (float t : times)
+        for (size_t c = 0; c < chord.size(); ++c)
+          if (t0 >= t + float(c) * stagger && t0 < t + hold - float(c) * relStagger)
+          {
+            const float r = pressRise > 0.f ? std::min((t0 - t) / pressRise, 1.f) : 1.f;
+            e.channelPressure(atMaster ? 0 : int(c + 1) % 16, press * r);
+          }
+    if (wheel >= 0.f && mwT1 > mwT0) e.controller(0, 1, wheel * std::clamp((t0 - mwT0) / (mwT1 - mwT0), 0.f, 1.f));
     e.process(L.data() + pos, R.data() + pos, n);
     pos += n;
   }

@@ -219,8 +219,7 @@ void PpgEditor::buildHeader()
   auto* analog = make<Section>(content, "ANALOG");
   auto* drift = make<gui::Knob>(*analog, ui, ppg::drift, "DRIFT");
   auto* cvn = make<gui::Knob>(*analog, ui, cvNoise, "CV NOISE");
-  auto* chr = make<gui::Knob>(*analog, ui, ppg::analog, "ANALOG");
-  analog->layout = [drift, cvn, chr](Section& s) { grid(s, {drift, cvn, chr}, 3, 1); };
+  analog->layout = [drift, cvn](Section& s) { grid(s, {drift, cvn}, 2, 1); };
   analog->setBounds(kCheek + 734, 6, 130, 92);
 
   auto* tun = make<Section>(content, "TUNING");

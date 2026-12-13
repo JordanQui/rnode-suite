@@ -24,6 +24,7 @@ EvolverEngine::EvolverEngine()
   ctx.chBendSemis = chBendSemis;
   ctx.chPressure = chPressure;
   ctx.chTimbre = chTimbre;
+  ctx.chModWheel = chModWheel;
   ctx.fb2 = taps;
   for (int n = 0; n < 128; ++n) tuningTable[size_t(n)] = float(n);
   ctx.tuning = tuningTable.data();
@@ -42,6 +43,8 @@ void EvolverEngine::prepare(double sampleRate)
   for (int i = 0; i < kMaxVoices; ++i)
     voiceArr[size_t(i)].prepare(hostSr, 0x1234567u + 0x9E3779B9u * uint32_t(i + 1), maxRate);
   delay.allocate(maxRate);
+  heldNotes.reserve(128);
+  heldMpe.reserve(128);
   chorus.prepare(hostSr);
   haas.prepare(hostSr);
   // 2x -> 1x: 95 taps, ~90 dB stop band from 0.56 fs (flat to ~21 kHz at 48k)
@@ -87,6 +90,7 @@ void EvolverEngine::reset()
 {
   for (auto& v : voiceArr) v.reset();
   heldNotes.clear();
+  heldMpe.clear();
   sustained.clear();
   seqRunning = false;
   seqGateOn = false;
@@ -123,6 +127,20 @@ Voice* EvolverEngine::allocate(int channel, int note)
     auto& v = voiceArr[size_t(i)];
     if (v.keyHeld && v.note == note && (!mpe || v.channel == channel)) return &v;
   }
+  // Retrig key modes in poly / MPE: choke per key, like a drum. Striking a
+  // key whose sound still rings takes that voice again (envelopes and Plaits
+  // engines retriggered, the resonators keep their ring) instead of stacking
+  // a new voice on the same note; the voice moves to the new MPE channel.
+  if ((pi(keyMode) & 1) != 0)
+  {
+    int b = -1;
+    for (int i = 0; i < count; ++i)
+    {
+      const auto& v = voiceArr[size_t(i)];
+      if (!v.isFree() && v.note == note && (b < 0 || v.age > voiceArr[size_t(b)].age)) b = i;
+    }
+    if (b >= 0) return &voiceArr[size_t(b)];
+  }
   auto pick = [&](auto pred) {
     int best = -1;
     for (int i = 0; i < count; ++i)
@@ -157,6 +175,33 @@ void EvolverEngine::noteOn(int channel, int note, float vel)
     if (wasEmpty || trig) v.noteOn(ctx, sel, vel, channel, trig, glide);
     else v.legato(ctx, sel, glide);
     v.age = ++ageCounter;
+    displayVoice = 0;
+    return;
+  }
+
+  if (mpeMono())
+  {
+    // one voice: the new note steals it (Retrig key modes retrigger the
+    // envelopes, the others play legato while a key is held); Low / High /
+    // Last priority picks the sounding note among the held ones
+    const bool wasEmpty = heldMpe.empty();
+    heldMpe.erase(std::remove(heldMpe.begin(), heldMpe.end(), std::make_pair(channel, note)), heldMpe.end());
+    heldMpe.push_back({channel, note});
+    const auto sel = selectHeldMpe();
+    auto& v = voiceArr[0];
+    v.seqOwned = false;
+    if (sel.first == channel && sel.second == note)
+    {
+      const bool retrig = (pi(keyMode) & 1) != 0;
+      const bool trig = midiGates() && (wasEmpty || retrig || !v.keyHeld);
+      if (trig || wasEmpty) v.noteOn(ctx, note, vel, channel, trig, glideAllowed(!wasEmpty));
+      else
+      {
+        v.channel = channel;
+        v.legato(ctx, note, glideAllowed(true));
+      }
+      v.age = ++ageCounter;
+    }
     displayVoice = 0;
     return;
   }
@@ -208,14 +253,41 @@ void EvolverEngine::noteOffInternal(int channel, int note)
     return;
   }
 
+  if (mpeMono())
+  {
+    heldMpe.erase(std::remove(heldMpe.begin(), heldMpe.end(), std::make_pair(channel, note)), heldMpe.end());
+    auto& v = voiceArr[0];
+    if (!v.keyHeld || v.channel != channel || v.note != note) return; // not the sounding note
+    if (heldMpe.empty()) release(v);
+    else
+    {
+      // back to a held note, legato, on its own channel
+      const auto sel = selectHeldMpe();
+      v.channel = sel.first;
+      v.legato(ctx, sel.second, glideAllowed(true));
+    }
+    return;
+  }
+
   const bool mpe = mode() == kModeMpe;
   for (auto& v : voiceArr)
     if (v.keyHeld && v.note == note && (!mpe || v.channel == channel)) release(v);
 }
 
+std::pair<int, int> EvolverEngine::selectHeldMpe() const
+{
+  switch (pi(keyMode) / 2)
+  {
+    case 0: return *std::min_element(heldMpe.begin(), heldMpe.end(), [](auto a, auto b) { return a.second < b.second; });
+    case 1: return *std::max_element(heldMpe.begin(), heldMpe.end(), [](auto a, auto b) { return a.second < b.second; });
+    default: return heldMpe.back();
+  }
+}
+
 void EvolverEngine::allNotesOff()
 {
   heldNotes.clear();
+  heldMpe.clear();
   sustained.clear();
   for (auto& v : voiceArr)
   {
@@ -247,6 +319,7 @@ void EvolverEngine::controller(int channel, int cc, float v)
   if (mode() == kModeMpe && channel != 0)
   {
     if (cc == 74) chTimbre[channel & 15] = v; // MPE slide
+    if (cc == 1) chModWheel[channel & 15] = v; // controllers sending the mod wheel per note (Y axis)
     return;
   }
   switch (cc)
@@ -535,15 +608,20 @@ void EvolverEngine::renderBlock(float* outL, float* outR, int n)
   const float maxSlew = kDelayMaxSlew / sr; // seconds of delay per sample
   const float modSmooth = 1.f - std::exp(-1.f / (0.004f * sr));
   const float minDelay = float(n + 1);
+  // audio-rate modulation of the times (noise / osc 3 / osc 4 of the last
+  // played voice, previous block: the voices run after the taps)
+  const Voice& dv = voiceArr[size_t(displayVoice)];
+  const int arN = dv.isFree() ? 0 : dv.arDtN;
   for (int i = 0; i < n; ++i)
   {
     float t = 0.f;
+    const float ar = arN > 0 ? std::exp2(clampf(dv.arDt[std::min(i, arN - 1)], -150.f, 150.f) / 12.f) : 1.f;
     for (int k = 0; k < 3; ++k)
     {
       const float step = clampf(glide * (baseTarget[k] - delayBase[k]), -maxSlew, maxSlew);
       delayBase[k] += step;
       delayMod[k] += modSmooth * (modTarget[k] - delayMod[k]);
-      delayTimes[k] = std::min(delayBase[k] * delayMod[k], 1.f);
+      delayTimes[k] = std::min(delayBase[k] * delayMod[k] * ar, 1.f);
       if (dLvl[k] > 0.f) t += dLvl[k] * delay.readRel(i, delayTimes[k], minDelay);
     }
     taps[i] = t;
@@ -569,7 +647,6 @@ void EvolverEngine::renderBlock(float* outL, float* outR, int n)
   }
 
   // --- live state for the editor ----------------------------------------------------
-  const auto& dv = voiceArr[size_t(displayVoice)];
   for (int d = 0; d < kNumDests; ++d) live.mod[size_t(d)].store(dv.off[size_t(d)], std::memory_order_relaxed);
   for (int i = 0; i < 4; ++i) live.lfo[size_t(i)].store(dv.lfoOut[i], std::memory_order_relaxed);
   live.env[0].store(dv.filtEnv, std::memory_order_relaxed);
@@ -593,7 +670,9 @@ void EvolverEngine::postProcess(float* outL, float* outR, int n)
     outL[i] = float(dcL.nextFrame(double(oL), dcL.coeffs));
     outR[i] = float(dcR.nextFrame(double(oR), dcR.coeffs));
   }
-  analogOut.process(outL, outR, n, p[analog] / 50.f, hostSr);
+  // (no output EQ: the Evolver's DAC -> op-amps -> coupling caps are flat in
+  // the audio band; the former +0.6 dB at 90 Hz / -1 dB above 14 kHz of the
+  // Analog Character had no circuit behind it)
   chorus.process(outL, outR, n, pi(chorusMode), clampf(p[chorusMix] + goff[dChorusMix], 0.f, 100.f) / 100.f);
   haas.process(outL, outR, n, clampf(p[haasTime] + goff[dHaas], 0.f, 300.f) * 0.1f, pi(haasSide));
   float peak = 0.f;

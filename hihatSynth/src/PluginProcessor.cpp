@@ -31,7 +31,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HihatProcessor::createLayout
   juce::AudioProcessorValueTreeState::ParameterLayout layout;
   for (const auto& d : hht::paramDefs())
   {
-    const hht::ParamDef def = d;
+    // always fully analog: the engine keeps the default (100), no host parameter
+    if (&d == &hht::paramDefs()[size_t(hht::analog)]) continue;
+    const auto* def = &d;
     if (d.isChoice())
     {
       juce::StringArray items;
@@ -44,9 +46,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HihatProcessor::createLayout
     auto* eng = &textEngine;
     auto attrs = juce::AudioParameterFloatAttributes()
                      .withStringFromValueFunction(
-                         [def, eng](float v, int) { return juce::String(hht::valueToText(def, v, eng->load())); })
+                         [def, eng](float v, int) { return juce::String(hht::valueToText(*def, v, eng->load())); })
                      .withValueFromStringFunction([def, eng](const juce::String& s) {
-                       return hht::textToValue(def, s.toStdString(), eng->load());
+                       return hht::textToValue(*def, s.toStdString(), eng->load());
                      });
     juce::NormalisableRange<float> range(d.min, d.max, d.step);
     if (d.isExp())

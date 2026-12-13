@@ -200,14 +200,14 @@ void TubeView::paint(Graphics& g)
   if (voice >= 0 && voice < 3)
   {
     const float hz = ui.live.ringHz[size_t(voice)].load(std::memory_order_relaxed);
-    txt = String(hz, hz < 100.f ? 1 : 0) + " Hz  " +
+    txt = (hz < 100.f ? String(hz, 1) : String(roundToInt(hz))) + " Hz  " +
           String(ui.live.current[size_t(voice)].load(std::memory_order_relaxed), 2) + " mA";
   }
   else if (voice == 3)
     txt = "gate " + String(ui.live.current[3].load(std::memory_order_relaxed), 2) + " mA";
   else
     txt = "B+ " + String(ui.live.supply.load(std::memory_order_relaxed), 1) + " V  " +
-          String(ui.live.preampI.load(std::memory_order_relaxed) * 1000.f, 0) + " uA";
+          String(roundToInt(ui.live.preampI.load(std::memory_order_relaxed) * 1000.f)) + " uA";
   g.setColour(glow > 0.05f ? col::mod : col::dim);
   g.setFont(monoFont(9.5f, true));
   g.drawText(txt, readout, Justification::centred);

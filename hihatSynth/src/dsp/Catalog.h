@@ -1,4 +1,5 @@
-// The engine catalogue: the 28 hi-hat / ride / crash engines of the MDM1
+// The engine catalogue: the 28 hi-hat / ride / crash engines of the MDM1, then
+// the Crucible (WMD curved plate model),
 // (studio/modules/drums.scd, ~drumSynthCatalog), in the MDM1 menu order.
 // Each engine declares its slots (label, range, travel law, default), its
 // pitch reference (the value its fundamental takes at the reference key) and
@@ -11,7 +12,10 @@
 //  - the hat filter (HPF / Res / LPF / FEnv / FDec) is a fixed section,
 //  - Plaits HH loses PlDec and LPG, Plaits Ride loses LPG: Plaits bypasses its
 //    low pass gate for these already enveloped engines, the MDM1 renders are
-//    identical to the sample whatever their value.
+//    identical to the sample whatever their value,
+//  - no Sustain slot: the ADSR engines keep the MDM1 envelope with its
+//    sustain fixed (0 = a hat dies after Dec; Plaits HH 1, its own decay
+//    shapes it). Holding the sound is the job of AT > VCA (AT Depth / Hit).
 #pragma once
 
 #include <string>
@@ -20,10 +24,10 @@ namespace hht
 {
 
 enum Warp { kLin, kExp, kInt };
-enum Unit { uTime, uHz, uPct, uNum, uRatio, uInt, uBits };
+enum Unit { uTime, uHz, uPct, uNum, uRatio, uInt, uBits, uSemitones, uFoldHz };
 enum PitchUnit { kPitchHz, kPitchMidi };
 enum EnvKind { kEnvAdsr, kEnvAsr, kEnvSwell, kEnvRise };
-enum Group { kGroupHats, kGroupRides, kGroupCymbal, kGroupCrashes, kGroupModo, kNumGroups };
+enum Group { kGroupHats, kGroupRides, kGroupCymbal, kGroupCrashes, kGroupModo, kGroupCrucible, kGroupAdditive, kGroupHybridHats, kNumGroups };
 
 struct SlotSpec
 {
@@ -54,9 +58,15 @@ struct EngineSpec
   // envelope slots for the editor graph (-1 = none): attack, decay, sustain,
   // release / swell, rise
   int eA, eD, eS, eR;
+  // the MDM1 Sustain slot, not shown: its index in the model's slot layout
+  // (the slots from there on move up one) and its fixed value
+  int susAt = -1;
+  double susValue = 0.;
 };
 
-constexpr int kNumEngines = 28;
+constexpr int kAdditiveRide = 29;
+constexpr int kDustHat = kAdditiveRide + 1;
+constexpr int kNumEngines = kDustHat + 1;
 const EngineSpec& engineSpec(int index);
 const char* groupName(int g);
 

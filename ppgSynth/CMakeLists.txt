@@ -102,6 +102,8 @@ endfunction()
 
 # DSP / wavetables / MIDI / MPE / arpeggiator / matrix / presets / state self test
 ppg_tool(ppg_test tools/ppgtest.cpp)
+# Analog warmth bench (CPU, bit-exact checksums)
+ppg_tool(ppg_warmbench tools/warmbench.cpp)
 target_compile_definitions(ppg_test PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
 # Offline renderer: factory programs -> WAV, levels, CPU
 ppg_tool(ppg_render tools/render.cpp)

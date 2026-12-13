@@ -96,6 +96,11 @@ add_executable(evo_render tools/render.cpp ${EVO_DSP})
 target_include_directories(evo_render PRIVATE src)
 target_link_libraries(evo_render PRIVATE mutable madronadsp)
 
+# Analog warmth bench (CPU, bit-exact checksums)
+add_executable(evo_warmbench tools/warmbench.cpp ${EVO_DSP})
+target_include_directories(evo_warmbench PRIVATE src)
+target_link_libraries(evo_warmbench PRIVATE mutable madronadsp)
+
 # Filter / level measurements
 add_executable(evo_filtertest tools/filtertest.cpp ${EVO_DSP})
 target_include_directories(evo_filtertest PRIVATE src)
@@ -117,4 +122,13 @@ target_sources(evo_presettest PRIVATE tools/presettest.cpp src/PluginProcessor.c
 target_include_directories(evo_presettest PRIVATE src)
 target_compile_definitions(evo_presettest PRIVATE JucePlugin_Name="EvoPlugin" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_link_libraries(evo_presettest PRIVATE mutable madronadsp juce::juce_audio_utils juce::juce_dsp
+    juce::juce_recommended_config_flags)
+
+# Banks / programs through a real VST3 host layer
+juce_add_console_app(evo_vst3_check PRODUCT_NAME "evo_vst3_check")
+target_sources(evo_vst3_check PRIVATE tools/vst3_bank_check.cpp src/PresetManager.cpp ${EVO_DSP})
+target_include_directories(evo_vst3_check PRIVATE src)
+target_compile_definitions(evo_vst3_check PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=0 JUCE_USE_CURL=0
+    JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(evo_vst3_check PRIVATE mutable madronadsp juce::juce_audio_processors juce::juce_gui_basics
     juce::juce_recommended_config_flags)

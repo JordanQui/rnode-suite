@@ -188,8 +188,8 @@ void EvoEditor::refreshNow(int p)
 
 String EvoEditor::programLabel(int index) const
 {
-  // program number as seen by MIDI: bank / program 1-128
-  return String(index / 128) + ":" + String(index % 128 + 1).paddedLeft('0', 3);
+  // bank : program, both counted from 1 like in the hosts (bank 1 = CC0 0)
+  return String(index / 128 + 1) + ":" + String(index % 128 + 1).paddedLeft('0', 3);
 }
 
 void EvoEditor::refreshPresetList()
@@ -197,19 +197,23 @@ void EvoEditor::refreshPresetList()
   presetBox.clear(dontSendNotification);
   presetBox.setTextWhenNothingSelected("(no preset - SAVE to create one)");
   const int n = proc.presets.size();
-  for (int i = 0; i < n; ++i) presetBox.addItem(programLabel(i) + "  " + proc.presets.nameOf(i), i + 1);
-  if (n > 0) presetBox.setSelectedId(proc.getCurrentProgram() + 1, dontSendNotification);
+  for (int i = 0; i < n; ++i)
+  {
+    if (n > 128 && i % 128 == 0) presetBox.addSectionHeading("BANK " + String(i / 128 + 1));
+    presetBox.addItem(programLabel(i) + "  " + proc.presets.nameOf(i), i + 1);
+  }
+  if (n > 0) presetBox.setSelectedId(proc.currentPreset() + 1, dontSendNotification);
   delBtn.setEnabled(n > 0);
   replaceBtn.setEnabled(n > 0);
   prevBtn.setEnabled(n > 1);
   nextBtn.setEnabled(n > 1);
   shownPresetVersion = proc.presets.version();
-  shownProgram = proc.getCurrentProgram();
+  shownProgram = proc.currentPreset();
 }
 
 void EvoEditor::savePresetDialog()
 {
-  const int cur = proc.getCurrentProgram();
+  const int cur = proc.currentPreset();
   const String suggestion = proc.presets.size() > 0 ? proc.presets.nameOf(cur) : String("New preset");
   dialog.showTextInput(
       "SAVE PRESET AS", suggestion, "SAVE",
@@ -233,7 +237,7 @@ void EvoEditor::replacePreset()
     savePresetDialog();
     return;
   }
-  const int cur = proc.getCurrentProgram();
+  const int cur = proc.currentPreset();
   const auto name = proc.presets.nameOf(cur);
   if (proc.replacePreset(cur)) showText("REPLACED " + programLabel(cur), name.toUpperCase());
   else showText("REPLACE FAILED", name.toUpperCase());
@@ -256,7 +260,7 @@ void EvoEditor::initSound()
 void EvoEditor::deletePresetDialog()
 {
   if (proc.presets.size() == 0) return;
-  const int cur = proc.getCurrentProgram();
+  const int cur = proc.currentPreset();
   const auto name = proc.presets.nameOf(cur);
   dialog.showConfirm("DELETE PRESET", "Move \"" + name + "\" to the trash?", "DELETE", [this, cur, name] {
     if (proc.deletePreset(cur)) showText("DELETED", name.toUpperCase());
@@ -266,7 +270,7 @@ void EvoEditor::deletePresetDialog()
 
 void EvoEditor::timerCallback()
 {
-  if (proc.presets.version() != shownPresetVersion || proc.getCurrentProgram() != shownProgram)
+  if (proc.presets.version() != shownPresetVersion || proc.currentPreset() != shownProgram)
   {
     refreshPresetList();
     if (proc.presets.size() > 0)
@@ -302,7 +306,7 @@ void EvoEditor::timerCallback()
     replaceBtn.setToggleState(modified, dontSendNotification);
   }
   if (Time::getMillisecondCounter() - lastTouch > 2500)
-    display.setText(proc.getProgramName(proc.getCurrentProgram()).toUpperCase() + (modified ? " *" : ""),
+    display.setText(proc.presets.nameOf(proc.currentPreset()).toUpperCase() + (modified ? " *" : ""),
                     idleLine2());
 }
 
@@ -318,13 +322,13 @@ void EvoEditor::buildHeader()
 
   presetBox.onChange = [this] {
     const int id = presetBox.getSelectedId();
-    if (id > 0 && id - 1 != proc.getCurrentProgram()) proc.loadPreset(id - 1);
+    if (id > 0 && id - 1 != proc.currentPreset()) proc.loadPreset(id - 1);
   };
   prevBtn.onClick = [this] {
-    if (const int n = proc.presets.size(); n > 0) proc.loadPreset((proc.getCurrentProgram() + n - 1) % n);
+    if (const int n = proc.presets.size(); n > 0) proc.loadPreset((proc.currentPreset() + n - 1) % n);
   };
   nextBtn.onClick = [this] {
-    if (const int n = proc.presets.size(); n > 0) proc.loadPreset((proc.getCurrentProgram() + 1) % n);
+    if (const int n = proc.presets.size(); n > 0) proc.loadPreset((proc.currentPreset() + 1) % n);
   };
   saveBtn.onClick = [this] { savePresetDialog(); };
   replaceBtn.onClick = [this] { replacePreset(); };
@@ -354,7 +358,10 @@ void EvoEditor::buildHeader()
   auto* mode = make<evoui::EvoChoice>(*voiceSection, ui, voiceMode, "Mode");
   auto* nv = knob(*voiceSection, voices, "Voices");
   auto* gm = make<evoui::EvoChoice>(*voiceSection, ui, glideMode, "Glide Mode");
-  auto* km = make<evoui::EvoChoice>(*voiceSection, ui, keyMode, "Mono Keys");
+  auto* km = make<evoui::EvoChoice>(*voiceSection, ui, keyMode, "Keys");
+  km->setTooltip("Mono / MPE with 1 voice: note priority (Low, High, Last), Retrig = every new note restarts "
+                 "the envelopes, otherwise legato. Poly / MPE: the Retrig modes choke per key (striking a "
+                 "ringing key takes its own voice again, like a drum)");
   auto* br = knob(*voiceSection, bendRange, "Bend");
   auto* mb = knob(*voiceSection, mpeBendRange, "MPE Bend");
   auto* cv = knob(*voiceSection, cvNoise, "CV Noise");
@@ -540,10 +547,7 @@ void EvoEditor::buildSynthPage()
     auto* nz = knob(*mix, noiseVol, "Noise", {dNoiseLvl});
     auto* sl = knob(*mix, oscSlop, "Osc Slop");
     auto* dr = knob(*mix, mixDrive, "Drive");
-    auto* an = knob(*mix, analog, "Analog");
     dr->setTooltip("Mixer drive: pushes the oscillator mix into the saturating stage in front of the filters");
-    an->setTooltip("Analog character: component tolerances between voices, asymmetric filter / VCA stages, "
-                   "VCO jitter and coupling, output stage colour. 50 = nominal, 0 = ideal circuit");
     auto* ec = make<evoui::EvoChoice>(*mix, ui, envShape, "Env Curve");
     auto* tu = make<evoui::EvoChoice>(*mix, ui, tuning, "Tuning");
     auto* os = make<evoui::EvoChoice>(*mix, ui, oversampling, "Oversampling");
@@ -551,7 +555,7 @@ void EvoEditor::buildSynthPage()
                   "4x = nearly the same for big poly patches, 1x = lightest");
     mix->layout = [=](Section& sec) {
       auto r = sec.inner();
-      across(r.removeFromTop(r.getHeight() - 80), {nz, sl, dr, an});
+      across(r.removeFromTop(r.getHeight() - 80), {nz, sl, dr});
       across(r.removeFromTop(40), {ec, tu}, 3);
       os->setBounds(r.reduced(3, 0));
     };
@@ -560,12 +564,15 @@ void EvoEditor::buildSynthPage()
   {
     auto* f = knob(*fb, fbFreq, "Freq", {dFbFreq});
     auto* l = knob(*fb, fbLevel, "Level", {dFbAmt});
+    auto* kt = knob(*fb, fbKey, "Key");
+    kt->setTooltip("Key tracking: at 100 the feedback loop follows the played note and its per-note bend "
+                   "(Freq 36 = in tune). Noise / Osc 3 / Osc 4 routed to Feedback Freq or Amount in a mod "
+                   "slot modulate the loop at audio rate");
     auto* gr = make<evoui::EvoToggle>(*fb, ui, grunge, "Grunge");
     fb->layout = [=](Section& sec) {
       auto r = sec.inner();
       auto top = r.removeFromTop(96);
-      f->setBounds(top.removeFromLeft(top.getWidth() / 2));
-      l->setBounds(top);
+      across(top, {f, kt, l});
       gr->setBounds(r.removeFromTop(30).reduced(8, 0));
     };
   }
@@ -640,9 +647,10 @@ void EvoEditor::buildModPage()
 
   // MIDI controller routings
   auto* mc = section(P, "MIDI CONTROLLERS   AMOUNT  >  DESTINATION");
-  const std::array<std::tuple<int, int, const char*>, 5> ctl = {{{velAmt, velDest, "Velocity"},
+  const std::array<std::tuple<int, int, const char*>, 6> ctl = {{{velAmt, velDest, "Velocity"},
                                                                  {mwAmt, mwDest, "Mod Wheel"},
                                                                  {prAmt, prDest, "Pressure"},
+                                                                 {slAmt, slDest, "Slide"},
                                                                  {brAmt, brDest, "Breath"},
                                                                  {ftAmt, ftDest, "Foot"}}};
   std::vector<std::tuple<Component*, Component*, Component*>> crow;

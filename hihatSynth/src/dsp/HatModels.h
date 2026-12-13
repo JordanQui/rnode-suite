@@ -21,6 +21,7 @@ struct HitParams
   double hz = 440.;     // fundamental, Hz engines (pitch reference x keyboard / tune / bend)
   double midi = 60.;    // pitch, MIDI engines (Plaits, Braids)
   double amp = 0.8;     // MDM1 amp: 0.8 x velocity
+  double velocity = 1.;
   double touch = 0.;    // aftertouch 0..1
   double touchDepth = 0., touchTime = 0.25;
   bool gate = true;
@@ -80,12 +81,21 @@ public:
   virtual void strike(VoiceCore&, const HitParams&) = 0;
   // n samples (mono, before the distortion)
   virtual void render(VoiceCore&, const HitParams&, double* out, int n) = 0;
+  virtual void renderStereo(VoiceCore& c, const HitParams& p, double* left, double* right, int n)
+  {
+    render(c, p, left, n);
+    std::copy_n(left, n, right);
+  }
+  // a new hit on a voice still sounding: true if the engine is one physical
+  // object that takes the hit itself (Crucible), choke: damp it first
+  virtual bool restrike(VoiceCore&, const HitParams&, bool /*choke*/) { return false; }
   // the MDM1 Line.kr safety: the hit is freed after this, s
   virtual double life(const HitParams&) const = 0;
   // the VCA envelope for these settings (editor graph)
   virtual EnvSpec envelope(const HitParams&) const = 0;
 };
 
+std::unique_ptr<ModelBase> makeAdditiveRide();
 std::unique_ptr<ModelBase> makeModel(int engineIndex);
 
 } // namespace hht

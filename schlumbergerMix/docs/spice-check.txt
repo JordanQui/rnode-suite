@@ -1,0 +1,18 @@
+neutral 20 Hz vendor minus reference 0.00012 dB -0.0005 deg
+neutral 1000 Hz vendor minus reference 3e-05 dB -0.0101 deg
+neutral 20000 Hz vendor minus reference -0.01089 dB -0.1712 deg
+neutral 44100 numerical 0.002 dB 0.00104 deg same-frequency max 0.2893 dB 15.5748 deg
+neutral 48000 numerical 0.00135 dB 0.00104 deg same-frequency max 0.2349 dB 12.5965 deg
+neutral 88200 numerical 0.0002 dB 0.00104 deg same-frequency max 0.2872 dB 15.5748 deg
+neutral 96000 numerical 0.0002 dB 0.00104 deg same-frequency max 0.2335 dB 12.5965 deg
+neutral 176400 numerical 0.0002 dB 0.00104 deg same-frequency max 0.0756 dB 3.2132 deg
+neutral 192000 numerical 0.0002 dB 0.00104 deg same-frequency max 0.0663 dB 2.6875 deg
+three boosts 20 Hz vendor minus reference 0.00013 dB -0.0002 deg
+three boosts 1000 Hz vendor minus reference -0.00056 dB -0.0077 deg
+three boosts 20000 Hz vendor minus reference -0.02853 dB 0.092 deg
+three boosts 44100 numerical 0.00191 dB 0.00534 deg same-frequency max 0.2226 dB 18.7237 deg
+three boosts 48000 numerical 0.00132 dB 0.00527 deg same-frequency max 0.1846 dB 15.1858 deg
+three boosts 88200 numerical 0.00111 dB 0.00534 deg same-frequency max 0.2225 dB 18.7237 deg
+three boosts 96000 numerical 0.00109 dB 0.00527 deg same-frequency max 0.1847 dB 15.1858 deg
+three boosts 176400 numerical 0.00091 dB 0.00476 deg same-frequency max 0.0441 dB 3.9093 deg
+three boosts 192000 numerical 0.0009 dB 0.00472 deg same-frequency max 0.0356 dB 3.2714 deg

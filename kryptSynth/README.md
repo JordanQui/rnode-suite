@@ -80,6 +80,13 @@ moitié de la cadence des grains, et les grains longs lissent.
 Réglages globaux (*statiques* de Krypt) : TUNE, P-JTR (hauteur aléatoire par grain), T-JTR (position
 aléatoire par grain), SMOOTH (grains durs → doux), VEL > LVL, NORMALIZE, reverb MIX / DAMP, VOLUME.
 
+## Ampli de ligne
+
+La somme des pads traverse, avant le volume, un ampli de ligne à transistor modélisé comme un circuit
+(`src/dsp/LineAmp.h`, le même que KickSynth ; valeurs de composants supposées). Il est toujours actif,
+sans réglage. Mesuré sur les kits d'usine : RMS −0,1 à 0 dB, crêtes ±0,5 dB, CPU +2,4 % au total (+8 %
+sur le kit Init, très léger).
+
 ## Modulation (Krypt Rnge / Phs, LFO)
 
 - **VALUES** : deux afficheurs Krypt, un pour SAMPLE (START PITCH SPEED GRAIN), un pour EFFECT (PAN

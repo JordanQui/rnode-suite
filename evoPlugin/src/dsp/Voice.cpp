@@ -36,6 +36,15 @@ void Voice::prepare(float sampleRate, uint32_t seed, float maxRate)
     for (int i = 0; i < 5; ++i) tol.stageBias[i][c] = double(rnd());
     for (int i = 0; i < 4; ++i) tol.stageG[i][c] = double(rnd());
   }
+  for (int i = 0; i < 2; ++i)
+  {
+    conv[i].tolOffset = tol.convOffset[i] = rnd();
+    conv[i].tolGain = tol.convGain[i] = rnd();
+    conv[i].tolCmp = tol.convCmp[i] = rnd();
+    conv[i].tolLevel = tol.convLevel[i] = rnd();
+  }
+  conv[0].seed = seed * 2246822519u + 3266489917u;
+  conv[1].seed = seed * 3266489917u + 668265263u;
   appliedAnalog = -1.f;
   jitter[0].seed = seed * 747796405u + 2891336453u;
   jitter[1].seed = seed * 2891336453u + 747796405u;
@@ -82,8 +91,10 @@ void Voice::reset()
   env3g.reset();
   lpf.reset();
   for (auto& v : vco) v.reset();
+  for (auto& c : conv) c.reset();
   for (auto& h : hpf) h.reset();
   fbSample[0] = fbSample[1] = 0.f;
+  mixCap[0] = mixCap[1] = 0.f;
   keyHeld = false;
   seqOwned = false;
   hasPlayed = false;
@@ -251,8 +262,12 @@ void Voice::computeModulation(const GlobalCtx& g, int n)
   src[sEnv3] = env3 * velScale(e3Vel);
   src[sPitchBend] = g.mpe ? clampf(g.bendNorm + g.chBendSemis[ch] / std::max(p[mpeBendRange], 1.f), -1.f, 1.f)
                           : g.bendNorm;
-  src[sModWheel] = g.modWheel;
-  src[sPressure] = g.mpe ? g.chPressure[ch] : std::max(g.pressure, polyPressure);
+  // MPE: the global wheel (master channel) and the note's own CC1, the larger
+  const float wheel = g.mpe && g.chModWheel ? std::max(g.modWheel, g.chModWheel[ch]) : g.modWheel;
+  src[sModWheel] = wheel;
+  // MPE: the note's own pressure, or the aftertouch of a regular keyboard
+  // (master channel / polyphonic), the larger
+  src[sPressure] = std::max(g.mpe ? std::max(g.chPressure[ch], g.pressure) : g.pressure, polyPressure);
   src[sBreath] = g.breath;
   src[sFoot] = g.foot;
   src[sVelocity] = velocity;
@@ -270,10 +285,11 @@ void Voice::computeModulation(const GlobalCtx& g, int n)
   for (int i = 0; i < 4; ++i) add(pi(g, lf[i][4]), lfoOut[i]);
   add(pi(g, e3Dest), src[sEnv3] * p[e3Amt] / 99.f);
   add(pi(g, velDest), velocity * p[velAmt] / 99.f);
-  add(pi(g, mwDest), g.modWheel * p[mwAmt] / 99.f);
+  add(pi(g, mwDest), wheel * p[mwAmt] / 99.f);
   add(pi(g, prDest), src[sPressure] * p[prAmt] / 99.f);
   add(pi(g, brDest), g.breath * p[brAmt] / 99.f);
   add(pi(g, ftDest), g.foot * p[ftAmt] / 99.f);
+  add(pi(g, slDest), src[sTimbre] * p[slAmt] / 99.f);
   static const int sd[4] = {s1Dest, s2Dest, s3Dest, s4Dest};
   if (g.seqRunning)
     for (int s = 0; s < 4; ++s) add(pi(g, sd[s]), g.seqValue[s]);
@@ -284,12 +300,18 @@ void Voice::computeModulation(const GlobalCtx& g, int n)
   static const int ms[4][3] = {{m1Src, m1Amt, m1Dest}, {m2Src, m2Amt, m2Dest},
                                {m3Src, m3Amt, m3Dest}, {m4Src, m4Amt, m4Dest}};
   float lateNext[4]{};
+  arCount = 0;
   for (int i = 0; i < 4; ++i)
   {
     const int s = std::clamp(pi(g, ms[i][0]), 0, kNumSources - 1);
     if (s == sNone) continue;
     const float amt = clampf(p[ms[i][1]] + off[size_t(dM1Amt + i)] + slotLate[i], -99.f, 99.f) / 99.f;
     const int dest = pi(g, ms[i][2]);
+    if (isAudioSource(s) && isAudioRateDest(dest))
+    {
+      arSlot[arCount++] = {s, dest, amt * destScale(dest)};
+      continue;
+    }
     const float v = src[size_t(s)] * amt;
     if (dest >= dM1Amt && dest <= dM4Amt && dest - dM1Amt <= i) lateNext[dest - dM1Amt] += v * destScale(dest);
     else add(dest, v);
@@ -298,6 +320,18 @@ void Voice::computeModulation(const GlobalCtx& g, int n)
   {
     slotLate[i] = lateNext[i];
     off[size_t(dM1Amt + i)] += lateNext[i]; // visible on the UI
+  }
+}
+
+bool Voice::isAudioSource(int s) { return s == sNoise || s == sOsc3 || s == sOsc4; }
+
+bool Voice::isAudioRateDest(int d)
+{
+  switch (d)
+  {
+    case dFilter: case dF1Freq: case dF2Freq: case dFbFreq: case dFbAmt:
+    case dDt1: case dDt2: case dDt3: case dDtAll: return true;
+    default: return false;
   }
 }
 
@@ -330,14 +364,18 @@ void Voice::render(const GlobalCtx& g, float* outL, float* outR, int n)
   }
   // analog character (an: 0 = ideal, 1 = nominal, 2 = worn)
   const float an = p[analog] / 50.f;
+  // Evolver waves: the CEM3397 converters are clocked by the DSP's timers
+  // (crystal exact pitch, no drift). The MI waves are modelled as VCOs.
+  const bool evoWave[2] = {pi(g, o1Wave) == AnalogOsc::kEvolver, pi(g, o2Wave) == AnalogOsc::kEvolver};
   if (an > 0.f)
   {
-    // the analog VCOs (1, 2): each voice tuned a few cents apart (+-2.5
-    // cents at nominal) and the continuous jitter of the cores
-    for (int i = 0; i < 2; ++i) semis[i] += an * (0.025f * tol.tune[i] + jitter[i].process(dt));
+    // VCOs: each voice tuned a few cents apart (+-2.5 cents at nominal) and
+    // the continuous jitter of the cores
+    for (int i = 0; i < 2; ++i)
+      if (!evoWave[i]) semis[i] += an * (0.025f * tol.tune[i] + jitter[i].process(dt));
     // two VCOs on the same board pull each other when they are close
     // (supply / ground coupling): beats slow down near unison, not with sync
-    if (!pi(g, sync21) && p[o1Level] > 0.f && p[o2Level] > 0.f)
+    if (!evoWave[0] && !evoWave[1] && !pi(g, sync21) && p[o1Level] > 0.f && p[o2Level] > 0.f)
     {
       const float d = semis[1] - semis[0];
       const float u = d / 0.06f;
@@ -351,14 +389,18 @@ void Voice::render(const GlobalCtx& g, float* outL, float* outR, int n)
   // --- oscillators ------------------------------------------------------------
   const float pw1 = (off[dO1PW] + off[dOAllPW]) / 99.f;
   const float pw2 = (off[dO2PW] + off[dOAllPW]) / 99.f;
-  osc2.render(pi(g, o2Wave), f[1], 0.f, p[o2Shape], pw2, n);
-  osc1.render(pi(g, o1Wave), f[0], pi(g, sync21) ? f[1] : 0.f, p[o1Shape], pw1, n);
+  const float syncF = pi(g, sync21) ? f[1] : 0.f;
+  if (evoWave[1]) conv[1].render(f[1], 0.f, p[o2Shape], pw2, sr, an, n);
+  else osc2.render(pi(g, o2Wave), f[1], 0.f, p[o2Shape], pw2, n);
+  if (evoWave[0]) conv[0].render(f[0], syncF, p[o1Shape], pw1, sr, an, n);
+  else osc1.render(pi(g, o1Wave), f[0], syncF, p[o1Shape], pw1, n);
+  const float* const oscBuf[2] = {evoWave[0] ? conv[0].buffer : osc1.buffer, evoWave[1] ? conv[1].buffer : osc2.buffer};
   if (an > 0.f)
   {
     const float slew = 1.f - std::exp(-kTwoPi * std::min(26000.f, 0.45f * sr) / sr);
     const float dcR = std::exp(-kTwoPi * 8.f / sr);
-    vco[0].process(osc1.buffer, n, an * (0.02f + 0.012f * tol.curve[0]), slew, dcR);
-    vco[1].process(osc2.buffer, n, an * (0.02f + 0.012f * tol.curve[1]), slew, dcR);
+    if (!evoWave[0]) vco[0].process(osc1.buffer, n, an * (0.02f + 0.012f * tol.curve[0]), slew, dcR);
+    if (!evoWave[1]) vco[1].process(osc2.buffer, n, an * (0.02f + 0.012f * tol.curve[1]), slew, dcR);
   }
 
   auto lvl = [&](int id, int d1, int d2) {
@@ -474,13 +516,15 @@ void Voice::render(const GlobalCtx& g, float* outL, float* outR, int n)
   }
   const bool fourPole = pi(g, lpf4Pole) != 0;
   const float kL = EvoLowpass::loopGain(resL, fourPole), kR = EvoLowpass::loopGain(resR, fourPole);
-  // Audio mod, like the Evolver: osc 1 modulates the left filter and osc 2
-  // the right one, taken after their level controls, so an oscillator at
-  // level 0 does not modulate (and one oscillator alone can be the
-  // modulator). Depth at level 50 = the former pre-level depth.
-  const float audioMod = p[lpfAudioMod] / 100.f * 80.f;
-  const float am1 = audioMod * lvl(o1Level, dO1Lvl, dOAllLvl);
-  const float am2 = audioMod * lvl(o2Level, dO2Lvl, dOAllLvl);
+  // Audio mod: the CEM3397's modulation VCA lets the converter's output
+  // scale the filter's reference current, a LINEAR FM of the cutoff: at
+  // full depth the cutoff swings from ~0 to twice its value, the average
+  // cutoff does not move. Osc 1 modulates the left filter and osc 2 the
+  // right one, after their level controls (an oscillator at level 0 does
+  // not modulate); full depth is reached from level 50.
+  const float audioMod = p[lpfAudioMod] / 100.f;
+  const float am1 = audioMod * std::min(2.f * lvl(o1Level, dO1Lvl, dOAllLvl), 1.f);
+  const float am2 = audioMod * std::min(2.f * lvl(o2Level, dO2Lvl, dOAllLvl), 1.f);
   const float cutTol = 8.f * tolCut * (1.f + 0.02f * an * tol.cut);
 
   // --- VCA CV ---------------------------------------------------------------------
@@ -490,6 +534,18 @@ void Voice::render(const GlobalCtx& g, float* outL, float* outR, int n)
   const float drive = p[mixDrive] / 100.f;
   const bool mixerOn = an > 0.f || drive > 0.f;
   if (mixerOn) mixer.set(drive, an, tol.mixBias);
+  // Coupling capacitor between the mixer op-amp and the filter input
+  // (hypothesis: 1 uF into the ~47 k input network, 3.4 Hz). The mixer is
+  // slightly asymmetric (MixerStage::b), so a loud or driven mix carries a
+  // DC part that rises with the level; the capacitor charges to it and the
+  // filter's transconductors then work around a shifted operating point,
+  // which comes back with the 47 ms of the RC once the mix gets quieter:
+  // level-dependent bias memory from the circuit, not an added effect. The
+  // final DC blocker removed that DC anyway, so only what the filter's
+  // non-linearity does with it changes. Analog 0: no capacitor (ideal path).
+  const bool capOn = an > 0.f;
+  const float capW = 1.f - std::exp(-kTwoPi * 3.39f / sr);
+  if (!capOn) mixCap[0] = mixCap[1] = 0.f;
   vca[0].set(an, tol.vcaBias[0]);
   vca[1].set(an, tol.vcaBias[1]);
   const float vcaGain = 1.f + 0.03f * an * tol.vcaGain;
@@ -503,8 +559,32 @@ void Voice::render(const GlobalCtx& g, float* outL, float* outR, int n)
   const float bleed = vintage * 0.006f;
 
   // --- feedback & per-voice back end --------------------------------------------
-  const float fbHz = midiToHz(24.f + clampf(p[fbFreq] + off[dFbFreq], 0.f, 48.f));
-  const float fbGain = clampf(p[fbLevel] + off[dFbAmt], 0.f, 100.f) / 100.f * 1.12f;
+  // key tracking: the loop follows the note and its per-note bend (C4 fixed)
+  const float fbSemis = p[fbFreq] + off[dFbFreq] + (pitchCur[0] + bendSemis - 60.f) * p[fbKey] / 100.f;
+  const float fbLvl = p[fbLevel] + off[dFbAmt];
+  float fbHz = midiToHz(24.f + clampf(fbSemis, 0.f, 84.f));
+  float fbGain = clampf(fbLvl, 0.f, 100.f) / 100.f * 1.12f;
+
+  // audio-rate slots, sorted by what they drive
+  bool arCut = false, arFb = false, arDly = false;
+  for (int k = 0; k < arCount; ++k)
+  {
+    const int d = arSlot[k].dest;
+    arCut |= d == dFilter || d == dF1Freq || d == dF2Freq;
+    arFb |= d == dFbFreq || d == dFbAmt;
+    arDly |= d >= dDt1 && d <= dDtAll;
+  }
+  arDtN = arDly ? n : 0;
+  // The loop goes through the lowpass, whose phase lag at the loop frequency
+  // (2 or 4 one-pole stages) would flatten it by up to several semitones at
+  // low cutoffs: that lag is taken off the delay line, so Freq / key tracking
+  // stay in tune whatever the filter does (block rate, base cutoff).
+  auto loopLag = [&](float cutStep, float hz) {
+    const float fc = std::max(cutTol * std::exp2(cutStep / 14.25f), 5.f);
+    const float ph = (fourPole ? 4.f : 2.f) * std::atan(hz / fc);
+    return ph / (kTwoPi * hz) * sr;
+  };
+  const float fbLag[2] = {loopLag(cutStep0, fbHz), loopLag(cutStep1, fbHz)};
   const bool grungeOn = pi(g, grunge) != 0;
 
   const float hpv = clampf(p[hpfFreq] + off[dHpf], 0.f, 99.f);
@@ -522,8 +602,8 @@ void Voice::render(const GlobalCtx& g, float* outL, float* outR, int n)
 
   for (int i = 0; i < n; ++i)
   {
-    const float a1 = osc1.buffer[i];
-    const float a2 = osc2.buffer[i];
+    const float a1 = oscBuf[0][i];
+    const float a2 = oscBuf[1][i];
 
     const float d3 = dig[0][i];
     const float d4 = dig[1][i];
@@ -538,13 +618,50 @@ void Voice::render(const GlobalCtx& g, float* outL, float* outR, int n)
       mL = mixer.process(mL);
       mR = mixer.process(mR);
     }
+    if (capOn)
+    {
+      mL -= mixCap[0];
+      mR -= mixCap[1];
+      mixCap[0] += capW * mL;
+      mixCap[1] += capW * mR;
+    }
     const float inL = mL + fbSample[0] + fb2;
     const float inR = mR + fbSample[1] + fb2;
 
-    const float cL = cvCut[0].process(cutStep0, 0.f, cutNoise, cvLp) + am1 * a1;
-    const float cR = cvCut[1].process(cutStep1, 0.f, cutNoise, cvLp) + am2 * a2;
+    const float cL = cvCut[0].process(cutStep0, 0.f, cutNoise, cvLp);
+    const float cR = cvCut[1].process(cutStep1, 0.f, cutNoise, cvLp);
+    const float fmL = std::max(1.f + am1 * a1, 0.002f), fmR = std::max(1.f + am2 * a2, 0.002f);
     const float lpIn[2] = {inL, inR};
-    const float lpCut[2] = {cutTol * std::exp2(cL / 14.25f) * 1.002f, cutTol * std::exp2(cR / 14.25f) * 0.998f};
+    float lpCut[2] = {cutTol * std::exp2(cL / 14.25f) * 1.002f * fmL, cutTol * std::exp2(cR / 14.25f) * 0.998f * fmR};
+    if (arCount > 0)
+    {
+      float aC = 0.f, aC1 = 0.f, aC2 = 0.f, aFf = 0.f, aFa = 0.f, aD = 0.f;
+      for (int k = 0; k < arCount; ++k)
+      {
+        const auto& a = arSlot[k];
+        const float v = (a.src == sNoise ? nz : a.src == sOsc3 ? d3 : d4) * a.gain;
+        switch (a.dest)
+        {
+          case dFilter: aC += v; break;
+          case dF1Freq: aC1 += v; break;
+          case dF2Freq: aC2 += v; break;
+          case dFbFreq: aFf += v; break;
+          case dFbAmt: aFa += v; break;
+          default: aD += v; break; // delay times
+        }
+      }
+      if (arCut)
+      {
+        lpCut[0] *= std::exp2(clampf(aC + aC1, -200.f, 200.f) / 14.25f);
+        lpCut[1] *= std::exp2(clampf(aC + aC2, -200.f, 200.f) / 14.25f);
+      }
+      if (arFb)
+      {
+        fbHz = midiToHz(24.f + clampf(fbSemis + aFf, 0.f, 84.f));
+        fbGain = clampf(fbLvl + aFa, 0.f, 100.f) / 100.f * 1.12f;
+      }
+      if (arDly) arDt[i] = aD;
+    }
     const float lpK[2] = {kL, kR};
     float lpOut[2];
     lpf.process(lpIn, lpCut, lpK, fourPole, sr, filterOvs, lpOut);
@@ -552,8 +669,8 @@ void Voice::render(const GlobalCtx& g, float* outL, float* outR, int n)
 
     tfb[0].write(yL);
     tfb[1].write(yR);
-    fbSample[0] = TunedFeedback::shape(tfb[0].read(fbHz) * fbGain, grungeOn);
-    fbSample[1] = TunedFeedback::shape(tfb[1].read(fbHz) * fbGain, grungeOn);
+    fbSample[0] = TunedFeedback::shape(tfb[0].read(fbHz, fbLag[0]) * fbGain, grungeOn);
+    fbSample[1] = TunedFeedback::shape(tfb[1].read(fbHz, fbLag[1]) * fbGain, grungeOn);
 
     const float gL = cvVca[0].process(vcaStep, vcaQuant, vcaNoise, cvLp);
     const float gR = cvVca[1].process(vcaStep, vcaQuant, vcaNoise, cvLp);

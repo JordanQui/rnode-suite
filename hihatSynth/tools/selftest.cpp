@@ -61,6 +61,25 @@ static float onsetRms(const std::vector<float>& x)
   return float(10.0 * std::log10(s / double(std::max<size_t>(n, 1)) + 1e-20));
 }
 
+// lag of R behind L (samples) that best lines the two up, 0 .. maxLag
+template <class V>
+static int bestLag(const V& L, const V& R, int maxLag)
+{
+  int best = 0;
+  double bestC = -1e300;
+  for (int k = 0; k <= maxLag; ++k)
+  {
+    double c = 0.0;
+    for (size_t i = 0; i + size_t(k) < L.size(); ++i) c += double(L[i]) * double(R[i + size_t(k)]);
+    if (c > bestC)
+    {
+      bestC = c;
+      best = k;
+    }
+  }
+  return best;
+}
+
 int main()
 {
   juce::ScopedJuceInitialiser_GUI gui;
@@ -160,6 +179,45 @@ int main()
     check(ok, "every engine x model rate x oversampling, slots at both ends: finite, <= 0 dBFS");
   }
 
+  // The stereo spectral bank must reach both host channels through either model clock.
+  // Repeated strikes on one MIDI key retain the preceding mallet releases.
+  {
+    p.selectEngine(hht::kAdditiveRide);
+    check(std::lround(value(p, "engine")) == hht::kAdditiveRide, "Istanbul Ride selectable through the host parameter");
+    auto energy = [&](bool soft, int rateMode, int hits) {
+      auto engine = std::make_unique<hht::Engine>();
+      engine->loadEngineDefaults(hht::kAdditiveRide);
+      engine->setParam(hht::slotParam(0), soft ? 0.18 : 1.);
+      engine->setParam(hht::modelRate, rateMode);
+      engine->setParam(hht::voiceMode, hht::kVoicePoly);
+      engine->prepare(44100.);
+      double left[64], right[64], previous = 0.;
+      std::array<double, 4> result{}; // signal, first difference, stereo difference, active voices
+      for (int block = 0; block < 150; ++block)
+      {
+        if (block % 32 == 0 && block/32 < hits) engine->noteOn(60, 1.);
+        if (block % 32 == 2) engine->noteOff(60);
+        engine->process(left, right, 64);
+        for (int i = 0; i < 64; ++i)
+        {
+          result[0] += left[i]*left[i];
+          result[1] += (left[i]-previous)*(left[i]-previous);
+          result[2] += (left[i]-right[i])*(left[i]-right[i]);
+          previous = left[i];
+        }
+      }
+      result[3] = engine->live.voices.load();
+      return result;
+    };
+    for (int mode : {0, 1})
+    {
+      const auto stick = energy(false, mode, 1), mallet = energy(true, mode, 1), roll = energy(true, mode, 4);
+      check(stick[0] > 0. && stick[2] > 0.1*stick[0], "Istanbul Ride retains stereo");
+      check(mallet[0] > 0. && mallet[1]/mallet[0] < stick[1]/stick[0], "mallet excites fewer high partials");
+      check(roll[3] == 4. && roll[0] > mallet[0], "four same-key mallet releases overlap");
+    }
+  }
+
   // 4. the engine menu loads the engine defaults (MDM1 track menu)
   {
     set("v2", 0.5f);
@@ -176,9 +234,9 @@ int main()
     // choke: a held open Modo hat is released by the next hit
     auto count = [](int mode) {
       hht::Engine e;
-      e.loadEngineDefaults(25); // Modo HH, sustain up: rings while held
-      e.setParam(hht::slotParam(2), 1.f);
-      e.setParam(hht::slotParam(3), hht::engineSpec(25).slots[3].pos(0.05));
+      e.loadEngineDefaults(25); // Modo HH, long decay: rings while held
+      e.setParam(hht::slotParam(1), 1.f);
+      e.setParam(hht::slotParam(2), hht::engineSpec(25).slots[2].pos(0.05));
       e.setParam(hht::voiceMode, float(mode));
       e.prepare(48000.0);
       std::vector<float> L(480), R(480);
@@ -210,7 +268,7 @@ int main()
     check(soft < 0.7f * hard, "velocity depth: soft hits move the knob down (shorter decay)");
     check(wheelUp > 1.3f * wheelDown, "wheel depth: the mod wheel moves the knob up (longer decay)");
 
-    // aftertouch: depth +1, the pressure holds a hat (sustain 0)
+    // aftertouch: depth +1, the pressure holds a hat (no sustain slot)
     auto atLen = [](float pressure) {
       hht::Engine e;
       e.loadEngineDefaults(6);
@@ -221,6 +279,35 @@ int main()
     const float held = atLen(1.f), free = atLen(0.f);
     std::printf("      aftertouch +100 %%: pressed %.3f s, no pressure %.3f s\n", double(held), double(free));
     check(held > 0.6f && free < 0.3f, "aftertouch VCA: the pressure holds the hit while the key is down");
+
+    // Haas (MDM1 strip): off = a centred hit stays mono; on, the right side
+    // lags by the delay above the crossover
+    auto haasTake = [](float mix, std::vector<double>& L, std::vector<double>& R) {
+      hht::Engine e;
+      e.loadEngineDefaults(6); // 808 HH
+      e.setParam(hht::analog, 0.f);
+      e.setParam(hht::haasMix, mix);
+      e.setParam(hht::haasDelay, 0.01f);
+      e.setParam(hht::haasFreq, 80.f);
+      e.prepare(48000.0);
+      L.assign(9600, 0.);
+      R.assign(9600, 0.);
+      e.noteOn(60, 1.f);
+      for (int pos = 0; pos < 9600; pos += 32) e.process(L.data() + pos, R.data() + pos, 32);
+    };
+    std::vector<double> L0, R0, L1, R1;
+    haasTake(0.f, L0, R0);
+    haasTake(100.f, L1, R1);
+    // (the hat's own pan law leaves one ulp between the sides at the centre)
+    double d0 = 0., s0 = 0.;
+    for (size_t i = 0; i < L0.size(); ++i)
+    {
+      d0 += std::abs(L0[i] - R0[i]);
+      s0 += std::abs(L0[i]);
+    }
+    const int lag = bestLag(L1, R1, 960);
+    std::printf("      Haas 100 %%, 10 ms, 80 Hz: R lags by %.2f ms\n", double(lag) / 48.);
+    check(d0 <= 1e-12 * s0 && s0 > 0. && std::abs(lag - 480) <= 12, "Haas: off = centred hit mono, on = right side delayed");
   }
 
   // 6. user presets: save, program change (bank select), replace, delete

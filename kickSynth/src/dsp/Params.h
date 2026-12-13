@@ -7,7 +7,7 @@
 //  - per slot, the two bipolar depths of the MDM1: velocity and mod wheel
 //    (+-1 = one full travel of the fader up / down),
 //  - aftertouch > VCA (depth + hit time), the strip of the MDM1 mixer
-//    channel (spread, pan, Haas, 4-band EQ),
+//    channel (spread, pan, 4-band EQ),
 //  - the back end of our synths: the Evolver distortion + gate, level,
 //    microtuning, oversampling,
 //  - the Analog Character of evoPlugin (appended last: host automation
@@ -70,9 +70,6 @@ constexpr int kNumSlots = 10;
   /* --- the MDM1 mixer channel strip ------------------------------------ */                \
   X(spread, "Spread", 0, 100, 0, 0.1f, kPercent, false)                                        \
   X(pan, "Pan", -100, 100, 0, 0.1f, kPan, false)                                               \
-  X(haasMix, "Haas", 0, 100, 0, 0.1f, kPercent, false)                                         \
-  X(haasDelay, "Haas Delay", 1, 40, 15, 0.01f, kMs, true)                                      \
-  X(haasFreq, "Haas Freq", 80, 8000, 700, 1, kHz, true)                                        \
   X(lowFreq, "Low Freq", 40, 250, 120, 0.1f, kHz, true)                                        \
   X(lowGain, "Low Gain", -60, 20, 0, 0.1f, kDb, false)                                         \
   X(lowQ, "Low Q", 0.2f, 5, 1, 0.001f, kQ, true)                                               \
@@ -93,8 +90,8 @@ constexpr int kNumSlots = 10;
   X(tuningRoot, "Tuning Root", 0, 11, 0, 1, kKey, false)                                       \
   X(oversampling, "Oversampling", 0, 2, 2, 1, kOversampling, false)                          \
   /* --- not MDM1: the analog character of evoPlugin (component tolerances, \
-     VCO jitter, OTA VCA, output stage). 100 = worn (default, like every  \
-     plug of the suite), 50 = nominal, 0 = ideal (the MDM1 to the sample) */ \
+     VCO jitter, OTA VCA, output stage). Always 100 (worn) in the plug-in, \
+     not a host parameter; 50 = nominal, 0 = ideal, for measurements only */ \
   X(analog, "Analog Character", 0, 100, 100, 0.1f, kAnalog, false)
 
 enum ParamId : int

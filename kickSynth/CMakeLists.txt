@@ -124,3 +124,9 @@ target_include_directories(kck_selftest PRIVATE src)
 target_compile_definitions(kck_selftest PRIVATE JucePlugin_Name="KickSynth" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_link_libraries(kck_selftest PRIVATE mutable madronadsp juce::juce_audio_utils juce::juce_dsp
     juce::juce_recommended_config_flags)
+
+# Analog warmth bench: CPU (average / worst block) and measurements of the
+# warm circuit (harmonics, intermodulation, recovery, aliasing)
+add_executable(kck_warmbench tools/warmbench.cpp ${KICK_DSP})
+target_include_directories(kck_warmbench PRIVATE src)
+target_link_libraries(kck_warmbench PRIVATE mutable madronadsp)

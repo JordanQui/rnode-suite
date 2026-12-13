@@ -1,0 +1,69 @@
+* EMS Synthi AKS - device models (ngspice and the C++ circuit engine read this file)
+*
+* Source of every card: KiCad-Spice-Library (github.com/kicad-spice-library/KiCad-Spice-Library),
+* which mirrors the manufacturers' published models (mfg= field kept as published).
+* Equivalences (the EMS parts have no published model) are DECLARED here and in docs/03:
+*   2N5172 (drawing) ............ 2N5172 NSC model (same part)
+*   BC169C ("ALL 2N5172 NOW BC169C") BC549C Philips (BC169C = BC109C/BC549C die family)
+*   2N4288 / BC258B (PNP) ....... BC560B Philips (B gain group, low-noise PNP)
+*   ME9002 / 2N706 (fast NPN) ... 2N708 National (2N706 sibling)
+*   2C746 matched pair, TAB101 .. 2N5172 (monolithic/glued pairs of small NPN)
+*   1N4148 / 1N914 .............. 1N4148 OnSemi
+*   DK10 (germanium) ............ 1N270 (germanium gold-bonded)
+*   AC176K / AC153K ............. AC127 / AC128 cards (germanium complementary) with the
+*                                 dynamic parameters set to the AC176 / AC153 list data:
+*                                 fT ~ 1 MHz, Ccb ~ 100 pF (cards QAC176K / QAC153K below)
+*   2N5163 (N JFET) ............. 2N3819 Vishay, VTO set to the Vp window annotated in the
+*                                 service manual for each position (Q26 2.5-3.5 V, Q45 3.5-4.0 V)
+*   2N5461 (P JFET) ............. 2N5461 Siliconix, VTO set to the annotated window (Q48 2.5-3.0 V)
+* Only the parameters ngspice and the C++ engine both implement are used by the engine
+* (Gummel-Poon DC: IS BF BR NF NR VAF VAR ISE NE ISC NC IKF IKR RB RE RC; caps CJE VJE MJE
+* CJC VJC MJC TF TR FC). Thermal parameters (EG XTI XTB) are used for drift.
+
+.model Q2N5172 NPN(IS=12.03f ISE=4.098p ISC=0 XTI=3 BF=308.3 BR=4.379 IKF=0.1072 IKR=0 XTB=1.5 VAF=37.37 VAR=12.5 VJE=0.65 VJC=0.65 RE=0.1 RC=1 RB=10 CJE=8.307p CJC=5.777p XCJC=0.75 FC=0.5 NF=1 NR=1 NE=1.971 NC=2 MJE=0.384 MJC=0.3199 TF=385.4p TR=718.9p ITF=0.17 VTF=3 XTF=8 EG=1.11)
+.model QBC549C NPN(Is=7.049f Xti=3 Eg=1.11 Vaf=23.89 Bf=493.2 Ise=99.2f Ne=1.829 Ikf=.1542 Xtb=1.5 Br=2.886 Isc=7.371p Nc=1.508 Ikr=5.426 Rc=1.175 Cjc=5.5p Mjc=.3132 Vjc=.4924 Fc=.5 Cje=11.5p Mje=.6558 Vje=.5 Tr=10n Tf=420.3p Itf=1.374 Xtf=39.42 Vtf=10)
+.model QBC560B PNP(Is=1.02f Xti=3 Eg=1.11 Vaf=51.26 Bf=289.6 Ise=9.846f Ne=1.845 Ikf=.1026 Xtb=1.5 Br=6.124 Isc=1.113f Nc=1.97 Ikr=.2035 Rc=1.078 Cjc=9.81p Mjc=.332 Vjc=.4865 Fc=.5 Cje=30p Mje=.3333 Vje=.5 Tr=10n Tf=612.4p Itf=1.287 Xtf=25.55 Vtf=10)
+.model Q2N708 NPN(Is=1.017f Xti=3 Eg=1.11 Vaf=100 Bf=93.51 Ne=2.048 Ise=31.36p Ikf=.2617 Xtb=1.5 Br=3.509 Nc=2 Isc=0 Ikr=0 Rc=1.75 Cjc=4.256p Mjc=.1053 Vjc=.75 Fc=.5 Cje=8.359p Mje=.3504 Vje=.75 Tr=5.263n Tf=289.3p Itf=.35 Vtf=5 Xtf=2 Rb=10)
+.model QAC127 NPN(IS=5u ISC=5u ISE=600n IKF=300m ITF=300m NC=2 NE=2 BF=160 BR=5 RB=100 RC=1.5 vaf=50 var=50 CJC=200p CJE=60p TR=3u TF=600n FC=0.5 eg=0.72 VJC=0.4 VJE=0.4 VTF=4 MJC=0.333 MJE=0.333 XTB=1.5 XTF=6 XTI=3)
+.model QAC128 PNP(IS=5u ISC=1u ISE=200n IKF=3 ITF=1 NC=2 NE=1.5 BF=90 BR=5 RB=7 RC=0.2 RE=0.1 vaf=40 var=40 CJC=250p CJE=80p TR=5u TF=1u FC=0.5 eg=0.72 VJC=0.4 VJE=0.4 VTF=4 MJC=0.333 MJE=0.333 XTB=1.5 XTF=6 XTI=3)
+.model D1N4148 D(Is=2.52n Rs=.568 N=1.752 Cjo=4p M=.4 tt=20n)
+.model DDK10 D(IS=1.24u RS=2.42 N=1.6753 TT=2.11E-08 CJO=4p VJ=0.5 M=0.5 EG=0.67)
+* 2N5163 positions: 2N3819 card, VTO from the annotated Vp window (centre)
+.model JQ26 NJF(Beta=1.304m Betatce=-.5 Rd=1 Rs=1 Lambda=2.25m Vto=-3.0 Vtotc=-2.5m Is=33.57f N=1 Xti=3 Cgd=1.6p M=.3622 Pb=1 Fc=.5 Cgs=2.414p)
+.model JQ45 NJF(Beta=1.304m Betatce=-.5 Rd=1 Rs=1 Lambda=2.25m Vto=-3.75 Vtotc=-2.5m Is=33.57f N=1 Xti=3 Cgd=1.6p M=.3622 Pb=1 Fc=.5 Cgs=2.414p)
+.model JQ2N5163 NJF(Beta=1.304m Betatce=-.5 Rd=1 Rs=1 Lambda=2.25m Vto=-3.0 Vtotc=-2.5m Is=33.57f N=1 Xti=3 Cgd=1.6p M=.3622 Pb=1 Fc=.5 Cgs=2.414p)
+* 2N5461 position Q48: Siliconix 2N5461 card, VTO from the annotated window 2.5-3.0 V
+.model JQ48 PJF(Is=1.5p Vto=-2.75 Vtotc=-3m Beta=1.5m Lambda=10m Betatce=-.5 Rd=10 Rs=10 Cgs=5p Cgd=5p)
+* Q106 noise source: emitter-base junction of a selected 2N5172 worked in reverse breakdown.
+* Junction IS / CJE / VJE / MJE from the 2N5172 card above. BV: datasheet BVEBO >= 5 V; the
+* circuit itself needs Vz > 6.2 V for Q109 to stay out of saturation (docs/02), small-signal
+* planar NPN E-B junctions break down at 6-8 V: 7.0 V is used (hypothesis, H-NZ1).
+.model DZ106 D(IS=12.03f N=1 CJO=8.307p VJ=0.65 M=0.384 BV=7.0 IBV=10u)
+* 741 input transistor of the Boyle-type macromodel (outamp.cir): ideal NPN, BF sets the
+* datasheet input bias current (7.5 uA / 94 = 80 nA). Not a device of the Synthi.
+.model QOP741 NPN(IS=8e-16 BF=94)
+* Output followers Q110 / Q112 (AC176K) and Q111 / Q113 (AC153K). DC part: AC127 / AC128
+* cards above. Dynamic part from the published list data of the real parts (germanium
+* transistor tables, littlediode.com AC153K5 / AC153Y: fT 1 MHz, 100 pF; AC176: 1 MHz):
+* TF = 1 / (2 pi 1 MHz) ~ 150 ns, CJC 100 pF. With the AC127 / AC128 dynamics (fT 160 to
+* 265 kHz, CJC 200 to 250 pF) the output amplifier oscillates at rest near 28 kHz, which the
+* breakthrough test of the manual (<= 5 mV p-p) excludes: docs/02, output channels.
+.model QAC176K NPN(IS=5u ISC=5u ISE=600n IKF=300m NC=2 NE=2 BF=160 BR=5 RB=100 RC=1.5 vaf=50 var=50 CJC=100p CJE=60p TR=3u TF=150n FC=0.5 eg=0.72 VJC=0.4 VJE=0.4 MJC=0.333 MJE=0.333 XTB=1.5 XTI=3)
+.model QAC153K PNP(IS=5u ISC=1u ISE=200n IKF=3 NC=2 NE=1.5 BF=90 BR=5 RB=7 RC=0.2 RE=0.1 vaf=40 var=40 CJC=100p CJE=80p TR=5u TF=150n FC=0.5 eg=0.72 VJC=0.4 VJE=0.4 MJC=0.333 MJE=0.333 XTB=1.5 XTI=3)
+* ---- power supply (psu.cir) ----
+* BFY51 (Q7): Philips card as published, NK left at the Gummel-Poon default 0.5 (the engine
+* implements NK = 0.5; card value .5752: affects only the high-injection knee, Q7 < 0.25 A).
+.model QBFY51 NPN(Is=160.8p Xti=3 Eg=1.11 Vaf=281.4 Bf=314 Ise=10.14n Ne=1.947 Ikf=.3372 Xtb=1.6 Br=1 Isc=70.08n Nc=1.483 Ikr=.9179 Rc=.5481 Cjc=16p Mjc=.3333 Vjc=.5 Fc=.5 Cje=48p Mje=.3333 Vje=.5 Tr=1.536u Tf=940.4p Itf=28.19 Xtf=1.77K Vtf=10)
+* BFY41 (Q1, Q4): no published model; 2N3053 Motorola card (same class: TO-39 NPN, 40 V,
+* 0.7 A, hFE ~ 100-300).
+.model QBFY41 NPN(IS=71.1F NF=1 BF=260 VAF=113 IKF=.42 ISE=27.3P NE=2 BR=4 NR=1 VAR=20 IKR=.63 RE=73.6M RB=.294 RC=29.4M XTB=1.5 CJE=79.2P VJE=1.1 MJE=.5 CJC=25.5P VJC=.3 MJC=.3 TF=858P TR=596N)
+* TIP31 (Q110 pre-regulator, power board numbering): TI TIP31C card. Base-resistance
+* modulation (RBM / IRB) is not in the engine: RB is fixed at its high-current value RBM
+* (the pass transistor always runs above 100 mA, where ngspice's RB has fallen to RBM).
+.model QTIP31 NPN(IS=1.62181E-13 ISE=1.75416E-11 ISC=4.36516E-14 XTI=3 BF=83.6 BR=20.607 IKF=6.98433 IKR=0.997156 XTB=1.5301 VAF=110.5 VAR=159.374 VJE=0.636 VJC=0.408 RE=0.56 RC=0.96 RB=0.100291 CJE=4.77E-10 CJC=7.29E-11 FC=0.5 NF=0.9899 NR=0.989511 NE=1.95 NC=1.014 MJE=0.327 MJC=0.339 TF=2.3733E-8 TR=1.0000E-8 EG=1.1605)
+* HS2062 (D5, reference zener): read as a 6.2 V zener (type number; the PR1 divider range
+* needs Vz ~ 6.2 V to reach +12 V: hypothesis H-PS1). Zetex BZX84C6V2 card without IKF /
+* TBV1 (not in the engine; TBV1 0.38 mV/K is the zener drift, omitted and declared).
+.model DHS2062 D(IS=180.4E-15 N=1.228 RS=.09 XTI=3 EG=1.11 CJO=149.5E-12 M=.3207 VJ=.6676 FC=.5 BV=6.326 IBV=.654 TT=418.4E-9)
+* Bridge D1-D4: type not given; 1N4001 GI card.
+.model D1N4001 D(Is=14.11n N=1.984 Rs=33.89m Xti=3 Eg=1.11 Cjo=25.89p M=.44 Vj=.3245 Fc=.5 Bv=75 Ibv=10u Tt=5.7u)

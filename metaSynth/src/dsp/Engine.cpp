@@ -376,7 +376,6 @@ void Engine::postProcess(float* outL, float* outR, int n)
 {
   reso.process(outL, outR, n, tuningTable.data(), resoKey, gVal[resoPitch], int(gVal[resoChord]),
                decaySeconds(gVal[resoDecay]), gVal[resoDamp] / 100.f, gVal[resoMix] / 100.f, curveOn(resoMix));
-  analogOut.process(outL, outR, n, double(p[analog]) / 50.0, double(hostSr)); // synth output op-amps
   delay.process(outL, outR, n, delaySeconds(gVal[dlyTime]), gVal[dlyFb] / 100.f, gVal[dlyMix] / 100.f);
   reverb.process(outL, outR, n, decaySeconds(gVal[revSize]), gVal[revDamp] / 100.f, gVal[revMix] / 100.f,
                  curveOn(revMix));

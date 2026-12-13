@@ -64,12 +64,19 @@ static Measure measureVoice(int voice, std::vector<std::pair<int, float>> params
     if (i40 < 0 && env[i] < ref * 0.01f) i40 = int(i);
   }
   if (i10 > 0 && i40 > i10) m.t60 = float(i40 - i10) * 0.01f * 2.f;
-  // frequency: zero crossings between 60 and 160 ms
+  // frequency: interpolated upward zero crossings between 60 and 260 ms
+  double first = -1.0, last = -1.0;
   int zc = 0;
-  const int a = int(sr * 0.06), b = int(sr * 0.16);
+  const int a = int(sr * 0.06), b = int(sr * 0.26);
   for (int i = a; i < b; ++i)
-    if (y[size_t(i)] < 0.f && y[size_t(i + 1)] >= 0.f) ++zc;
-  m.hz = float(zc) / 0.1f;
+    if (y[size_t(i)] < 0.f && y[size_t(i + 1)] >= 0.f)
+    {
+      const double t = double(i) + double(-y[size_t(i)]) / double(y[size_t(i + 1)] - y[size_t(i)]);
+      if (first < 0.0) first = t;
+      last = t;
+      ++zc;
+    }
+  m.hz = zc > 1 ? float(double(zc - 1) * sr / (last - first)) : 0.f;
   return m;
 }
 

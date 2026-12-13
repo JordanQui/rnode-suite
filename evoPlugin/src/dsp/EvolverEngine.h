@@ -108,12 +108,17 @@ private:
 
   // mono note stack
   std::vector<int> heldNotes;
+  // MPE mono (MPE mode, 1 voice): held (channel, note), so that releasing the
+  // sounding note goes back to a held one WITH its own channel's expression
+  std::vector<std::pair<int, int>> heldMpe;
+  std::pair<int, int> selectHeldMpe() const;
+  bool mpeMono() const { return mode() == kModeMpe && voiceCount() == 1; }
   int lastNote = 60;
   float lastVelocity = 0.8f;
 
   // controllers
   float bend = 0.f, modWheel = 0.f, breath = 0.f, foot = 0.f, expression = 1.f, pressure = 0.f, timbre = 0.f;
-  float chBendSemis[16]{}, chPressure[16]{}, chTimbre[16]{};
+  float chBendSemis[16]{}, chPressure[16]{}, chTimbre[16]{}, chModWheel[16]{};
   bool sustain = false;
   std::vector<std::pair<int, int>> sustained; // (channel, note)
 
@@ -142,7 +147,6 @@ private:
   float taps[kMaxBlock]{};
   float mixL[kMaxBlock]{}, mixR[kMaxBlock]{};
   Hack hack;
-  AnalogOutput analogOut; // output op-amps of the Evolver (Analog Character)
   ml::DCBlocker<double> dcL, dcR; // pole near 1: double keeps the DC removal exact
 
   // oversampling: engine output FIFO (whole control blocks) and decimators

@@ -15,6 +15,8 @@
 #include "Distortion.h"
 #include "Oversampling.h"
 #include "Params.h"
+#include "Haas.h"
+#include "LineAmp.h"
 #include "Voice.h"
 
 namespace snr
@@ -101,7 +103,9 @@ private:
   ac::Tolerances acTol;
   ac::VcoJitter jitter;
   ac::AsymStage vca;
-  ac::AnalogOutput analogOut;
+  LineAmp lineAmp; // line output amplifier of the voice (Analog Character)
+  Haas haas;       // the Haas of the MDM1 channel strip
+  real panX = 2.0, panGL = 1.0, panGR = 1.0; // pan gains of the last position
   int scopeDecim = 0;
 };
 

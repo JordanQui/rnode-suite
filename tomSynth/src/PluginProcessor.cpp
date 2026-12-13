@@ -32,6 +32,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TomProcessor::createLayout()
   const auto& defs = tom::paramDefs();
   for (size_t i = 0; i < defs.size(); ++i)
   {
+    // always fully analog: the engine keeps the default (100), no host parameter
+    if (int(i) == tom::analog) continue;
     const tom::ParamDef def = defs[i];
     if (def.isChoice())
     {

@@ -88,6 +88,10 @@ add_executable(meta_render tools/render.cpp ${META_DSP})
 target_link_libraries(meta_render PRIVATE metadsp)
 target_compile_options(meta_render PRIVATE -O2)
 
+# Analog warmth bench (CPU, bit-exact checksums)
+add_executable(meta_warmbench tools/warmbench.cpp ${META_DSP})
+target_link_libraries(meta_warmbench PRIVATE metadsp)
+
 # Engine quality bench (aliasing, filter accuracy, CPU per oversampling factor)
 add_executable(meta_quality tools/quality.cpp ${META_DSP})
 target_link_libraries(meta_quality PRIVATE metadsp)

@@ -93,8 +93,8 @@ constexpr int kNumSlots = 10;
   X(tuningRoot, "Tuning Root", 0, 11, 0, 1, kKey, false)                                       \
   X(oversampling, "Oversampling", 0, 2, 2, 1, kOversampling, false)                           \
   /* --- not MDM1: the analog character of evoPlugin (component tolerances, \
-     VCO jitter, OTA VCA, A/D front end, output stage). 50 = nominal, \
-     0 = ideal (the MDM1 to the sample). Appended last */                 \
+     VCO jitter, OTA VCA, A/D front end, output stage). Always 100 in \
+     the plug-in, not a host parameter (0 = ideal, for measurements) */                 \
   X(analog, "Analog Character", 0, 100, 100, 0.1f, kAnalog, false)
 
 enum ParamId : int

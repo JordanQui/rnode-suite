@@ -41,6 +41,7 @@ void Voice::reset()
   env3.reset();
   clip.reset();
   vcf.reset();
+  mixCap = 0.;
   cvCut.reset(0.);
   cvLvl.reset(0.);
   lastEnv = lastRes = lastDrive = lastGA = lastGB = 0.;
@@ -328,6 +329,16 @@ void Voice::render(const VoiceCtx& c, double* mixL, double* mixR)
   panL = std::min(tl, 1.);
   panR = std::min(tr, 1.);
 
+  // Coupling capacitor in front of the SSM 2044 input (hypothesis: 1 uF into
+  // the ~47 k input network, 3.4 Hz). The mixer stage is slightly asymmetric
+  // (and the drive clips), so a loud or driven voice carries a DC part that
+  // follows its level; the capacitor charges to it and the filter's
+  // transconductors work around a shifted operating point, which comes back
+  // with the 47 ms of the RC: level-dependent bias memory. Analog 0: none.
+  const bool capOn = an > 0.;
+  const double capW = 1. - std::exp(-kTwoPi * 3.39 / sr);
+  if (!capOn) mixCap = 0.;
+
   const double inv = 1. / double(m);
   for (int i = 0; i < m; ++i)
   {
@@ -338,6 +349,11 @@ void Voice::render(const VoiceCtx& c, double* mixL, double* mixR)
     {
       const double wet = lastDrive + (driveWet - lastDrive) * t;
       s += wet * (0.8 * clip.process(s * driveGain) - s);
+    }
+    if (capOn)
+    {
+      s -= mixCap;
+      mixCap += capW * s;
     }
     const double cv = cvCut.process(oct, 0., cutNoise, cvLp);
     const double g = cvLvl.process((envStart + (e2 - envStart) * t) * vcaScale, 1. / 4096., lvlNoise, cvLp);

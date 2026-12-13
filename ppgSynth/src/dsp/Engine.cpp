@@ -504,7 +504,6 @@ void Engine::renderChunk(double* outL, double* outR, int n)
 // host rate: chorus, delay, reverb, volume, output stage
 void Engine::postProcess(double* outL, double* outR, int n)
 {
-  analogOut.process(outL, outR, n, p[analog] / 50., hostSr); // analog character: output op-amps
   chorus.process(outL, outR, n, pi(chorusMode), p[chorusMix] / 100.);
   delay.process(outL, outR, n, delaySeconds(p[dlyTime]), p[dlyFb] / 100., p[dlyMix] / 100.);
   reverb.process(outL, outR, n, decaySeconds(p[revSize]), p[revDamp] / 100., p[revMix] / 100.);

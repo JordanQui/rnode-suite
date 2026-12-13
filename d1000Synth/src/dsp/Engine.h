@@ -48,6 +48,7 @@ struct RingVoice
   int quiet = 0;
   bool active = false;
   double ringNow = 60.0;
+  double lastTarget = -1.0, lastT60 = -1.0, f0 = 60.0, rho = 1.0; // calibration cache
 };
 
 class Engine
@@ -97,8 +98,9 @@ private:
   float cymTrigCoef = 0.99f;
   float cymHp = 0.f, cymHpPrev = 0.f, cymHpCoef = 0.9f, cymLp = 0.f, cymLpCoef = 0.5f;
   float snapHp = 0.f, snapHpPrev = 0.f, snapHpCoef = 0.9f;
-  float cymOut = 0.f, snapOut = 0.f, cymPeak = 0.f;
+  float cymOut = 0.f, snapOut = 0.f;
   float cymDc = 0.f, snapDc = 0.f;
+  bool cymDcInit = false, snapDcInit = false;
   bool cymActive = false, snapActive = false;
   AvalancheNoise noise;
   PlateSupply supply;

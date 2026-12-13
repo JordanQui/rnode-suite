@@ -1,0 +1,6 @@
+* inamp mic
+.include ../circuits/inamp.cir
+Vhi hi 0 0
+Vm src 0 SIN(0 25m 1k)
+Rs src mic 470
+.end

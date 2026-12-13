@@ -30,9 +30,12 @@ public:
   bool isMidiEffect() const override { return false; }
   double getTailLengthSeconds() const override { return 2.0; }
 
+  // MIDI style banks: the host sees the 128 programs of the CURRENT bank, the
+  // bank comes from Bank Select (CC0) or from the preset picked in the editor
   static constexpr int kHostPrograms = 128;
   int getNumPrograms() override;
-  int getCurrentProgram() override { return currentProgram.load(); }
+  int getCurrentProgram() override { return currentIndex.load() % kHostPrograms; }
+  int currentPreset() const { return currentIndex.load(); } // in the whole list: bank * 128 + program
   void setCurrentProgram(int index) override;
   const juce::String getProgramName(int index) override;
   void changeProgramName(int, const juce::String&) override {}
@@ -73,6 +76,7 @@ private:
   void processCommon(int n, juce::MidiBuffer& midi, Render&& render);
   juce::AudioBuffer<float> scratch; // engine output for the 64-bit path
   void programChangeRealtime(int index); // audio thread
+  void bankSelect(int bank);
   void handleAsyncUpdate() override;
   std::vector<int> captureValues() const;
   // not recalled by presets nor reset by INIT
@@ -82,8 +86,13 @@ private:
   static bool isHidden(const evo::ParamDef& d);
   std::vector<std::pair<int, std::atomic<float>*>> bindings;
   std::vector<std::pair<int, juce::RangedAudioParameter*>> paramObjs;
-  std::atomic<int> currentProgram{0};
-  std::atomic<int> bankMsb{0};
+  void setCurrentIndex(int index)
+  {
+    currentIndex = index;
+    bankMsb = index / kHostPrograms;
+  }
+  std::atomic<int> currentIndex{0};
+  std::atomic<int> bankMsb{0}; // bank of the next program change
   std::atomic<int> pendingScalaProgram{-1};
 
   // tuning

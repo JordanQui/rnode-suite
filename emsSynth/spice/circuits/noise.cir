@@ -1,0 +1,48 @@
+* EMS Synthi AKS - Noise generator, board C (Q106-Q109)
+* Transcribed from the service manual p.61 (Synthi A values: C75 / C76 / C77 100u 12 V,
+* Q108 2N4289 (QBC560B card), Q106 "select") ; lines traced on VCS3/1553/CCT11 (p.67).
+*
+* Q106: emitter-base junction in avalanche (base at 0 V, collector unconnected), fed by the
+* emitter current of Q107 (~13 uA, set by Q108 V_BE across R278 47k). Its noise voltage is
+* the external source vnz in series with the junction (the noise model is in docs/03).
+* Amplifier: Q107 (CB for the noise, base AC-grounded by C71 16u + PR22) -> Q108 PNP ->
+* Q109 (load R283 330R + R284 1k; R284 does NOT go to 0 V: the line crosses the rail without
+* a dot on both drawings) ; DC feedback R280 470k from the R283 / R284 tap to Q107 base.
+* Tone network: R285 / C73 low-pass (node lp = C29), R286 / C74 high-pass branch (node hp =
+* C31), joined at nt by R287 / C74 ; VR27 "colour" 10k lin between hp and lp, wiper at 0 V ;
+* nt -> C75 -> VR26 "level" 5k log -> row 7.
+
+.include ../models/ems_models.lib
+.param pr22=0.5 pcol=0.5
+
+VCC vcc 0 12
+VEE vee 0 -9
+
+D106 0 k106 DZ106
+Vnz e107 k106 0
+Q107 c107 b107 e107 Q2N5172
+R279 c107 b108 2.7k
+R278 vcc b108 47k
+Q108 c108 b108 vcc QBC560B
+R280 tap b107 470k
+C71 b107 n71 16u
+Rpr22 n71 0 {10k*pr22+1}
+R281 c108 b109 1k
+R282 b109 vee 1k
+Q109 nc b109 vee Q2N5172
+R283 vcc tap 330
+R284 tap nc 1k
+C72 c108 nc 330p
+C76 vcc 0 100u
+C77 vee 0 100u
+
+* ---- tone network ----
+R285 nc lp 2.7k
+C73 lp 0 47n
+R286 nc hp 2.7k
+R287 lp nt 2.7k
+C74 hp nt 47n
+Rcola hp 0 {10k*pcol+1}
+Rcolb lp 0 {10k*(1-pcol)+1}
+C75 nt out 100u
+Rvr26 out 0 5k

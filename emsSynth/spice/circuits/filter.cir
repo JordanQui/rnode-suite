@@ -1,0 +1,103 @@
+* EMS Synthi AKS - Filter / Oscillator, board B (Q20-Q31)
+* Transcribed from: AKS set p.24, service manual p.49 (annotated voltages), traced
+* against the clean drawing VCS3/1553/CCT5 (p.73). Values: Synthi A / AKS.
+*
+* External nodes (edge connector -> patchboard):
+*   pb24  signal input (column H) via B17          pb30  control input (column N) via B20
+*   out   filter output (row 10) before the level pot VR1 (via C39 16u, B19)
+* Panel: VR3 "Frequency" 10k lin (+12/-9), VR2 "Response" 10k lin (0/-9), VR1 "Level" 5k log.
+* Parameters (0..1 rotation): pf = frequency, pr = response, pr6 = PR6 trim.
+*   Orientation (not readable on the drawing) is fixed by the alignment notes:
+*   F up -> higher cutoff -> wiper of VR3 towards -9 V (I0 = Iref*exp(-V(nb20)/VT)).
+*   Response 10 -> oscillation -> Q26 off -> wiper of VR2 at -9 V.
+
+.include ../models/ems_models.lib
+.param pf=0.5 pr=0.0 pr6=0.5 rpin=2.7k
+
+VCC vcc 0 12
+VEE vee 0 -9
+
+* ---- anti-log frequency control summer (exponential converter) ----
+Rpr6a vcc w6 {100k*(1-pr6)+1}
+Rpr6b w6 vee {100k*pr6+1}
+R74 w6 nb20 47k
+Rvr3a vcc w3 {10k*pf+1}
+Rvr3b w3 vee {10k*(1-pf)+1}
+R75 w3 nb20 82k
+R76 pb30 nb20 10k
+R77 nb20 0 1k
+C31 nb20 0 10u
+Q20 c20 nb20 e20 Q2N5172
+R78 vcc c20 1.8k
+C54 vcc c20 10n
+Q21 e20 c20 vcc QBC560B
+R86 e20 vee 1.5k
+Q24 tail 0 e20 Q2N5172
+
+* ---- input attenuator and phase splitter ----
+R84 pb24 nin 8.2k
+R85 nin 0 2.2k
+C32 nin nb22 16u
+R82 vcc nb22 150k
+R83 nb22 0 27k
+Q22 l5 nb22 tail Q2N5172
+Q25 r5 nb25 tail Q2N5172
+
+* ---- ladder: Q23 top, 3 pull-up diodes per branch, 4 rungs of 0.1 uF ----
+R80 vcc nb23 1k
+R79 nb23 vee 4.7k
+Q23 vcc nb23 top Q2N5172
+R81 top vee 8.2k
+D10 top la D1N4148
+D11 la lb D1N4148
+D12 lb l1 D1N4148
+D17 top ra D1N4148
+D18 ra rb D1N4148
+D19 rb r1 D1N4148
+D13 l1 l2 D1N4148
+D14 l2 l3 D1N4148
+D15 l3 l4 D1N4148
+D16 l4 l5 D1N4148
+D20 r1 r2 D1N4148
+D21 r2 r3 D1N4148
+D22 r3 r4 D1N4148
+D23 r4 r5 D1N4148
+C33 l1 r1 0.1u
+C34 l2 r2 0.1u
+C35 l3 r3 0.1u
+C36 l4 r4 0.1u
+
+* ---- FET feedback control (Response) ----
+R87 vcc nb25 100k
+R88 out nb25 22k
+C37 nb25 nd26 100u
+J26 nd26 ng26 0 JQ26
+R288 nd26 0 1meg
+R89 ng26 0 220k
+Rvr2a 0 w2 {10k*pr+1}
+Rvr2b w2 vee {10k*(1-pr)+1}
+R90 w2 ng26 220k
+C38 ng26 nboot 47n
+R91 nboot 0 1.8k
+R100 nboot out 68k
+
+* ---- differential signal amplifier ----
+Q27 c27 l1 e27 QBC549C
+Q28 c28 r1 e28 QBC549C
+R92 vcc c27 15k
+R94 vcc c28 15k
+R93X e27 e28 10k
+R93 e27 vee 68k
+R95 e28 vee 68k
+Q29 vee c27 e29 QBC560B
+Q30 c30 c28 e30 QBC560B
+R96 vcc e29 2.7k
+R98 vcc e30 2.7k
+R97 e29 e30 470
+R99 c30 vee 15k
+Q31 c31 c30 out Q2N5172
+R101 vcc c31 470
+R102 out vee 2.7k
+C40 vcc 0 10u
+C39 out outl 16u
+Rvr1 outl 0 5k

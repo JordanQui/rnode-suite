@@ -1,0 +1,92 @@
+* EMS Synthi AKS - Oscillator 3, board C (Q90-Q105)
+* Transcribed from the AKS set p.31 (clear) and service manual p.59-60; same topology as
+* oscillator 2 (osc2.cir), with the values of osc 3. C70 = 1n: the manual's documented cure
+* for the "furry triangle" instability (p.60: "C70 330pF change to 1nF").
+*
+* External nodes: pb27 control input (column K) via C11 ; tri (row 6) / sq (row 5) before
+* the level pots VR20 / VR21 (5k log).
+* Panel: VR23 "Frequency" 10k lin ; VR22 "Shape" 10k lin. Trim PR21 100k (no scale preset).
+
+.include ../models/ems_models.lib
+.param pf=0.6 psh=0.5 pr21=0.5 r260=36k r262=18k
+
+VCC vcc 0 12
+VEE vee 0 -9
+
+* ---- anti-log frequency control summer ----
+R244 n90 0 1k
+Rpr21a vcc w21 {100k*(1-pr21)+1}
+Rpr21b w21 vee {100k*pr21+1}
+R245 w21 n90 100k
+R246 pb27 n90 10k
+Rvr23a vcc w23 {10k*pf+1}
+Rvr23b w23 vee {10k*(1-pf)+1}
+R247 w23 n90 39k
+C67 n90 c90 1n
+Q90 c90 n90 e90 Q2N5172
+Q91 nint 0 e90 Q2N5172
+R249 e90 vee 1.2k
+R248 vcc c90 68k
+Q92 e90 c90 e92 QBC560B
+Q94 vcc vcc e92 Q2N5172
+
+* ---- integrator (C69 1u) and flyback switch Q93 ----
+Q95 c95 nint 0 QBC549C
+R250 vcc c95 120k
+C68 vcc c95 33p
+Q96 vcc c95 ramp QBC549C
+R251 ramp vee 4.7k
+C69 ramp nint 1u
+Q93 ramp b93 nint Q2N708
+R253 sw b93 8.2k
+
+* ---- hysteretic switch ----
+R252 ramp b97 10k
+R255 b97 vee 12k
+R254 sw b97 22k
+Q97 c97 b97 e97 Q2N708
+D46 0 e97 D1N4148
+R257 e97 vee 5.6k
+R256 vcc c97 2.7k
+Q98 sw c97 vcc QBC560B
+D47 0 sw DDK10
+R258 sw vee 8.2k
+
+* ---- D.C. shifter (shape) ----
+Rvr22a vcc wsh {10k*(1-psh)+1}
+Rvr22b wsh vee {10k*psh+1}
+R260 wsh nd {r260}
+R259 ramp nd 12k
+R261 nd vee 15k
+Q99 vcc nd e99 Q2N5172
+Q100 c100 0 e99 Q2N5172
+R263 e99 vee 8.2k
+R264 vcc c100 1.8k
+Q101 nf c100 vcc QBC560B
+C70 c100 nf 1n
+* R260 / R262 (= R226 / R228 of osc 2) select-on-test: centred on Shape 5 by spice/extract_osc.py
+R262 nf nd {r262}
+R265 nf vee 2.7k
+
+* ---- rectifier -> triangle output (row 6) ----
+Q102 ng nf e102 QBC560B
+R267 vcc e102 15k
+R266 ng 0 27k
+R268 ng vee 33k
+Q103 c103 ng tri Q2N5172
+R269 vcc c103 470
+R270 tri vee 2.7k
+
+* ---- square wave output (row 5) ----
+R271 nf b104 10k
+R272 b104 vee 36k
+Q104 c104 b104 0 Q2N5172
+R273 vcc c104 3.9k
+R274 c104 b105 2.2k
+R275 b105 vee 8.2k
+Q105 c105 b105 sq Q2N5172
+R276 vcc c105 470
+R277 sq vee 2.7k
+
+Rvr20 tri 0 5k
+Rvr21 sq 0 5k

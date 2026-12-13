@@ -1,0 +1,130 @@
+* UPS 5000 TME 5310 + TMP 5321. Independent continuous-time AC reference.
+* 30 104: S4=0 dB, R77 at A, all tone controls at zero, cuts "hors".
+* Ideal SP00405 ratio from the drawing's relative level marks; assumed 50 ohm source.
+Vin primary 0 DC 0 AC 1
+Et secsrc 0 primary 0 -14.12537545
+Rsource secsrc sec 997.631
+C24 sec damp 470p
+R111 damp 0 56.2k
+R58 sec pad 41.2k
+R103 pad 0 15.4k
+C23 pad 0 150p
+R59 pad selected 475k
+C2 selected neg1 15u
+C22 selected o1 10p
+R76 o1 w 36.5k
+R77 w neg1 100k
+R102 w neg1 1Meg
+G1 0 pole1 0 neg1 1
+Rp1 pole1 0 200k
+Cp1 pole1 0 31.8309886n
+Ebuf1 o1 0 pole1 0 1
+C7 o1 hp1 100n
+C8 hp1 hp2 100n
+R118 hp1 o2 75k
+R83 hp2 0 182k
+R81 hp2 lp1 11k
+R82 hp2 lp1 2.55k
+R8 lp1 lp2 24.9k
+R11 lp1 lp2 2.55k
+C9 lp1 o2 2.49n
+C31 lp2 0 1n
+G2 0 pole2 lp2 o2 1
+Rp2 pole2 0 200k
+Cp2 pole2 0 31.8309886n
+Ebuf2 o2 0 pole2 0 1
+C32 o2 switch8 100u
+C11 switch8 shelf 47u
+Rdc switch8 0 1T
+* Equalizer in. Bass 50 Hz, treble 6 kHz.
+C16 shelf hl 10n
+C14 hr o3 10n
+R57 hl h1 2150
+R56 h1 h2 1960
+R54 h2 h3 2100
+R53 h3 h4 2210
+R52 h4 neg3 2320
+R51 neg3 h6 2320
+R49 h6 h7 2210
+R48 h7 h8 2100
+R47 h8 h9 1960
+R46 h9 hr 2150
+R74 hl hr 36.5k
+R44 hl bsw 121k
+R42 bsw hr 121k
+R73 hl b5 130k
+R72 b5 hr 130k
+C13 b1 b5 6.8n
+C12bass b9 b5 6.8n
+R22 shelf b1 2150
+R21 b1 b2 1960
+R19 b2 b3 2100
+R18 b3 b4 2210
+R17 b4 b5 2320
+R16bass b5 b6 2320
+R14bass b6 b7 2210
+R13bass b7 b8 2100
+R12bass b8 b9 1960
+R113 b9 o3 2150
+R23 b5 neg3 1Meg
+C33 neg3 o3 22p
+G3 0 pole3 0 neg3 1
+Rp3 pole3 0 200k
+Cp3 pole3 0 31.8309886n
+Ebuf3 o3 0 pole3 0 1
+C34 o3 u 47u
+R126 u neg6 5110
+R124 neg6 o6 5110
+C41 neg6 o6 47p
+G6 0 pole6 o4 neg6 1
+Rp6 pole6 0 200k
+Cp6 pole6 0 31.8309886n
+Ebuf6 o6 0 pole6 0 1
+C39 o6 eqout 100u
+C38 u ml 47u
+R101 ml m1 1240
+R39 m1 m2 357
+R41 m2 m3 249
+R34 m3 m4 178
+R33 m4 0 121
+R99 0 m6 121
+R88 m6 m7 178
+R86 m7 m8 249
+R84 m8 m9 357
+R119 m9 eqout 1240
+R32 0 pr 1Meg
+R26 pr mx 3650
+R28 pr mx 1270
+C18 mx neg4 2.74n
+C17 mx o4 27.4n
+R89 neg4 o4 332k
+R93 neg4 o4 68.1k
+G4 0 pole4 0 neg4 1
+Rp4 pole4 0 200k
+Cp4 pole4 0 31.8309886n
+Ebuf4 o4 0 pole4 0 1
+Rload eqout 0 5050
+* 24 782: separate Thevenin reduction as used at the card boundary.
+Einter source 0 eqout 0 1
+Rs source jack 50
+C12 jack top 22u
+Rupper top wiper {5000*(1-pos)}
+Rlower wiper 0 {5000*pos}
+R14 wiper 0 150k
+R13 wiper plus 560
+C8pot plus 0 470p
+Epot out 0 plus neg 1e9
+C7pot g 0 47u
+R12pot neg g 1780
+R23pot neg out 3920
+C17pot neg out 200p
+.param pos=0.317
+.ac dec 300 0.1 3Meg
+.control
+run
+set wr_vecnames
+set wr_singlescale
+wrdata response.dat v(out)
+quit
+.endc
+.end

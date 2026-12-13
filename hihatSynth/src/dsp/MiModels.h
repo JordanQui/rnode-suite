@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 
 #include "plaits/dsp/drums/hi_hat.h"
@@ -41,11 +42,26 @@ public:
   template <class Src>
   double next(Src&& src)
   {
+    return interpolate(src, ring);
+  }
+
+  template <class Src>
+  std::complex<double> nextStereo(Src&& src)
+  {
+    return interpolate(src, stereoRing);
+  }
+
+  using Table = double[kPhases + 1][kTaps];
+
+private:
+  template <class Src, class Sample>
+  Sample interpolate(Src& src, Sample (&history)[64])
+  {
     if (bypass) return src();
     const int64_t i0 = int64_t(t);
     while (pushed <= i0 + kHalf)
     {
-      ring[size_t(pushed & 63)] = double(src());
+      history[size_t(pushed & 63)] = src();
       ++pushed;
     }
     const double frac = t - double(i0);
@@ -54,24 +70,22 @@ public:
     const double a = fp - double(p);
     const double* h0 = tab[p];
     const double* h1 = tab[p + 1];
-    double y = 0.0;
+    Sample y{};
     for (int k = 0; k < kTaps; ++k)
     {
       const int64_t j = i0 - kHalf + 1 + k;
-      const double x = j >= 0 ? ring[size_t(j & 63)] : 0.0;
+      const Sample x = j >= 0 ? history[size_t(j & 63)] : Sample{};
       y += x * (h0[k] + a * (h1[k] - h0[k]));
     }
     t += step;
     return y;
   }
 
-  using Table = double[kPhases + 1][kTaps];
-
-private:
   static void design(Table& t, double fc);
   Table own{};                // only for an output below 48 kHz
   const double (*tab)[kTaps] = own;
   double ring[64]{};
+  std::complex<double> stereoRing[64]{};
   double t = 0.0, step = 1.0;
   int64_t pushed = 0;
   bool bypass = true;

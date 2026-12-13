@@ -45,9 +45,13 @@ std::string SlotSpec::text(double v) const
       if (v < 0.1) return fmt("%.1f ms", v * 1000.0);
       if (v < 1.) return fmt("%.0f ms", v * 1000.0);
       return fmt("%.2f s", v);
+    case uFoldHz:
+      if (v >= max - 0.01) return "Off";
+      [[fallthrough]];
     case uHz: return v < 1000. ? fmt("%.0f Hz", v) : fmt("%.2f kHz", v / 1000.0);
     case uPct: return fmt("%.0f%%", v * 100.0);
     case uRatio: return fmt("x%.2f", v);
+    case uSemitones: return fmt("%.0f st", v);
     case uInt: return fmt("%.0f", v);
     case uBits:
     {
@@ -62,8 +66,7 @@ std::string SlotSpec::text(double v) const
 // Shared slot definitions (MDM1 ranges)
 
 #define ATK {"Atk", "Attack", 0.00001, 1., 0.001, kExp, uTime, "Attack of the VCA envelope (minimum = click)"}
-#define DEC(mx, df) {"Dec", "Decay", 0.00001, mx, df, kExp, uTime, "Decay of the VCA envelope down to the sustain level"}
-#define SUS {"Sus", "Sustain", 0., 1., 0., kLin, uPct, "Sustain level while the key is held (0 = a hat: dies after Dec)"}
+#define DEC(mx, df) {"Dec", "Decay", 0.00001, mx, df, kExp, uTime, "Decay of the VCA envelope (no sustain: AT > VCA holds the sound)"}
 #define REL(mx, df) {"Rel", "Release", 0.001, mx, df, kExp, uTime, "Release after the key is let go (also the choke time)"}
 #define TONE(df, tip) {"Tone", "Tone", 0., 1., df, kLin, uPct, tip}
 #define AMT(lab, nm, mx, df, tip) {lab, nm, 0., mx, df, kLin, uNum, tip}
@@ -84,26 +87,26 @@ static const SlotSpec kFilter[5] = {
 const SlotSpec& filterSpec(int i) { return kFilter[std::clamp(i, 0, 4)]; }
 
 // ---------------------------------------------------------------------------
-// The 28 engines, MDM1 menu order
+// The 28 engines, MDM1 menu order, then the Crucible
 
 static const EngineSpec kEngines[kNumEngines] = {
-  {"MI HiHat", "drumHihat", kGroupHats, kPitchHz, 414., 2., kEnvAdsr, 6,
-   {ATK, DEC(1.5, 0.08), SUS, REL(3., 0.05),
+  {"MI HiHat", "drumHihat", kGroupHats, kPitchHz, 414., 2., kEnvAdsr, 5,
+   {ATK, DEC(1.5, 0.08), REL(3., 0.05),
     TONE(0.5, "Bandpass of the metallic noise, 150 Hz .. 8 kHz"),
     AMT("Noise", "Noise", 0.5, 0., "White noise added to the 6 square oscillators")},
-   20., "6 squares at the MI ratios > bandpass > highpass", 0, 1, 2, 3},
-  {"Noise HH", "drumHihatNoise", kGroupHats, kPitchHz, 8000., 2., kEnvAdsr, 6,
-   {ATK, DEC(1.5, 0.06), SUS, REL(3., 0.05),
+   20., "6 squares at the MI ratios > bandpass > highpass", 0, 1, -1, 2, 2, 0.0},
+  {"Noise HH", "drumHihatNoise", kGroupHats, kPitchHz, 8000., 2., kEnvAdsr, 5,
+   {ATK, DEC(1.5, 0.06), REL(3., 0.05),
     TONE(0.6, "Opens the noise band both ways (lower highpass, higher lowpass)"),
     UNIT("Body", "Body", 0.3, "Square an octave below the pitch, under the noise")},
-   20., "filtered white noise, no oscillator (pitch = band)", 0, 1, 2, 3},
-  {"Plaits HH", "drumMiPlaitsHat", kGroupHats, kPitchMidi, 60., 2., kEnvAdsr, 7,
+   20., "filtered white noise, no oscillator (pitch = band)", 0, 1, -1, 2, 2, 0.0},
+  {"Plaits HH", "drumMiPlaitsHat", kGroupHats, kPitchMidi, 60., 2., kEnvAdsr, 6,
    {UNIT("Harm", "Harmonics", 0.5, "Plaits: metallic noise > clocked noise"),
     UNIT("Timb", "Timbre", 0.5, "Plaits: bandpass (tone)"),
     UNIT("Morph", "Morph", 0.5, "Plaits: decay of the hat"),
-    ATK, DEC(2., 1.5), {"Sus", "Sustain", 0., 1., 1., kLin, uPct, "Sustain of the envelope over Plaits"},
+    ATK, DEC(2., 1.5),
     REL(3., 0.45)},
-   20., "Mutable Plaits analog hi-hat engine (2 models, out)", 3, 4, 5, 6},
+   20., "Mutable Plaits analog hi-hat engine (2 models, out)", 3, 4, -1, 5, 5, 1.0},
   {"Lorenz", "drumPercLorenz", kGroupHats, kPitchHz, 600., 2., kEnvAsr, 7,
    {TIME("Decay", "Decay", 0.02, 1., 0.1, "Release of the VCA (one-shot)"),
     UNIT("Sigma", "Sigma", 0.5, "Lorenz sigma 8 .. 18"),
@@ -113,37 +116,37 @@ static const EngineSpec kEngines[kNumEngines] = {
     TONE(0.5, "Bandwidth of the bandpass"),
     {"Drive", "Drive", 0.5, 5., 1.5, kLin, uNum, "tanh drive after the filter"}},
    800., "Lorenz attractor > swept bandpass > tanh", -1, 0, -1, -1},
-  {"606 HH", "drum606Hihat", kGroupHats, kPitchHz, 7500., 2., kEnvAdsr, 5,
-   {ATK, DEC(0.8, 0.05), SUS, REL(3., 0.05), TONE(0.6, "Bandpass position 0.6 .. 2.5 x the pitch")},
-   20., "raw transistor noise > highpass > bandpass", 0, 1, 2, 3},
-  {"707 HH", "drum707Hihat", kGroupHats, kPitchHz, 480., 2., kEnvAdsr, 6,
-   {ATK, DEC(1.2, 0.06), SUS, REL(3., 0.05), TONE(0.5, "Bandpass 2 .. 8 x the pitch"),
+  {"606 HH", "drum606Hihat", kGroupHats, kPitchHz, 7500., 2., kEnvAdsr, 4,
+   {ATK, DEC(0.8, 0.05), REL(3., 0.05), TONE(0.6, "Bandpass position 0.6 .. 2.5 x the pitch")},
+   20., "raw transistor noise > highpass > bandpass", 0, 1, -1, 2, 2, 0.0},
+  {"707 HH", "drum707Hihat", kGroupHats, kPitchHz, 480., 2., kEnvAdsr, 5,
+   {ATK, DEC(1.2, 0.06), REL(3., 0.05), TONE(0.5, "Bandpass 2 .. 8 x the pitch"),
     AMT("Noise", "Noise", 0.6, 0.25, "Highpassed noise under the squares")},
-   20., "6 squares (707 ratios) + noise, metallic", 0, 1, 2, 3},
-  {"808 HH", "drum808Hihat", kGroupHats, kPitchHz, 414., 2., kEnvAdsr, 6,
-   {ATK, DEC(1.5, 0.08), SUS, REL(3., 0.05), TONE(0.5, "Bandpass 150 Hz .. 8 kHz"),
+   20., "6 squares (707 ratios) + noise, metallic", 0, 1, -1, 2, 2, 0.0},
+  {"808 HH", "drum808Hihat", kGroupHats, kPitchHz, 414., 2., kEnvAdsr, 5,
+   {ATK, DEC(1.5, 0.08), REL(3., 0.05), TONE(0.5, "Bandpass 150 Hz .. 8 kHz"),
     AMT("Noise", "Noise", 0.3, 0.05, "White noise added to the squares")},
-   20., "6 squares at the 808 ratios > bandpass > highpass", 0, 1, 2, 3},
-  {"909 HH", "drum909Hihat", kGroupHats, kPitchHz, 455., 2., kEnvAdsr, 6,
-   {ATK, DEC(1.2, 0.08), SUS, REL(3., 0.05), TONE(0.6, "Bandpass 1 .. 6 x the pitch"),
+   20., "6 squares at the 808 ratios > bandpass > highpass", 0, 1, -1, 2, 2, 0.0},
+  {"909 HH", "drum909Hihat", kGroupHats, kPitchHz, 455., 2., kEnvAdsr, 5,
+   {ATK, DEC(1.2, 0.08), REL(3., 0.05), TONE(0.6, "Bandpass 1 .. 6 x the pitch"),
     AMT("Noise", "Noise", 0.5, 0.2, "Highpassed noise, brighter than the 808")},
-   20., "6 squares (909 ratios) + more noise, bright", 0, 1, 2, 3},
-  {"Phys HH", "drumHihatPhys", kGroupHats, kPitchHz, 350., 2., kEnvAdsr, 7,
-   {ATK, DEC(3., 0.15), SUS, REL(3., 0.05),
+   20., "6 squares (909 ratios) + more noise, bright", 0, 1, -1, 2, 2, 0.0},
+  {"Phys HH", "drumHihatPhys", kGroupHats, kPitchHz, 350., 2., kEnvAdsr, 6,
+   {ATK, DEC(3., 0.15), REL(3., 0.05),
     UNIT("Wght", "Weight", 0.5, "Light (bright, short) .. heavy (dark, long) plate"),
     UNIT("Bow", "Bow", 0.5, "Strike position: centre (even modes) .. edge (odd modes, bright)"),
     UNIT("Wash", "Wash", 0.3, "High noise texture of the cymbal")},
-   20., "10 plate modes (Ringz) + wash, strike position", 0, 1, 2, 3},
-  {"SH4d HH", "drumSh4dHihat", kGroupHats, kPitchHz, 480., 2., kEnvAdsr, 6,
-   {ATK, DEC(1.2, 0.07), SUS, REL(3., 0.05), TONE(0.5, "Bandpass 2 .. 8 x the pitch"),
+   20., "10 plate modes (Ringz) + wash, strike position", 0, 1, -1, 2, 2, 0.0},
+  {"SH4d HH", "drumSh4dHihat", kGroupHats, kPitchHz, 480., 2., kEnvAdsr, 5,
+   {ATK, DEC(1.2, 0.07), REL(3., 0.05), TONE(0.5, "Bandpass 2 .. 8 x the pitch"),
     UNIT("Metal", "Metal", 0.65, "Saws (metal) .. noise")},
-   20., "6 saws at geometric ratios, bright VA", 0, 1, 2, 3},
-  {"MD EFM HH", "drumMdEfmHh", kGroupHats, kPitchHz, 420., 2., kEnvAdsr, 7,
-   {ATK, DEC(1.2, 0.07), SUS, REL(3., 0.05),
+   20., "6 saws at geometric ratios, bright VA", 0, 1, -1, 2, 2, 0.0},
+  {"MD EFM HH", "drumMdEfmHh", kGroupHats, kPitchHz, 420., 2., kEnvAdsr, 6,
+   {ATK, DEC(1.2, 0.07), REL(3., 0.05),
     {"Ratio", "FM Ratio", 1., 8., 3.5, kLin, uRatio, "Modulator / carrier ratio"},
     AMT("FMAmt", "FM Amount", 4., 2., "FM index"),
     UNIT("Noise", "Noise", 0.4, "FM .. highpassed noise")},
-   20., "FM pair (inharmonic ratio) + noise", 0, 1, 2, 3},
+   20., "FM pair (inharmonic ratio) + noise", 0, 1, -1, 2, 2, 0.0},
   {"MD EFM CY", "drumMdEfmCy", kGroupHats, kPitchHz, 300., 2., kEnvAsr, 4,
    {TIME("Decay", "Decay", 0.1, 4., 0.8, "Release of the VCA"),
     {"Ratio", "FM Ratio", 0.5, 6., 2.7, kLin, uRatio, "Modulator ratio (x1.387, x1.731 on the others)"},
@@ -194,14 +197,14 @@ static const EngineSpec kEngines[kNumEngines] = {
     UNIT("Morph", "Morph", 0.55, "Plaits modal: damping"),
     UNIT("Decay", "Decay", 0.8, "Release of the VCA, 0.2 .. 6 s")},
    20., "Mutable Plaits modal resonator tuned high", -1, 3, -1, -1},
-  {"Braids CY", "drumBraidsCymbal", kGroupCymbal, kPitchMidi, 60., 8., kEnvAdsr, 9,
+  {"Braids CY", "drumBraidsCymbal", kGroupCymbal, kPitchMidi, 60., 8., kEnvAdsr, 8,
    {UNIT("Cut", "Cutoff", 0.6, "Braids timbre: cutoff of both filters"),
     UNIT("Noise", "Noise", 0.4, "Braids color: metallic squares .. noise"),
-    {"Atk", "Attack", 0.00001, 1., 0.00001, kExp, uTime, "Attack"}, DEC(4., 0.08), SUS, REL(6., 0.05),
+    {"Atk", "Attack", 0.00001, 1., 0.00001, kExp, uTime, "Attack"}, DEC(4., 0.08), REL(6., 0.05),
     {"Decim", "Decimation", 1., 32., 1., kInt, uInt, "Sample rate reduction (Braids)"},
     {"Bits", "Bits", 0., 6., 0., kInt, uBits, "Bit reduction (Braids)"},
     UNIT("Shape", "Waveshaper", 0., "Braids signature waveshaper")},
-   20., "Mutable Braids CYMBAL: closed by default, open Sus/Rel", 2, 3, 4, 5},
+   20., "Mutable Braids CYMBAL: closed by default, open Dec/Rel", 2, 3, -1, 4, 4, 0.0},
   {"Crash Acou", "drumCrashAcoustic", kGroupCrashes, kPitchHz, 380., 12., kEnvSwell, 5,
    {TIME("Decay", "Decay", 0.3, 12., 4., "Release: the hits pile up"), SWELL(0.001, 0.002),
     UNIT("Size", "Size", 0.5, "Diameter: bigger = lower and longer"),
@@ -227,12 +230,12 @@ static const EngineSpec kEngines[kNumEngines] = {
     UNIT("Metal", "Metal", 0.45, "Partials .. pure noise rise"),
     TONE(0.5, "Band width (higher = narrower)")},
    20., "build-up: filter, partials and level rise together", 0, 1, -1, -1},
-  {"Modo HH", "drumModoHihat", kGroupModo, kPitchHz, 340., 8., kEnvAdsr, 7,
-   {ATK, DEC(3., 0.09), SUS, REL(4., 0.06),
+  {"Modo HH", "drumModoHihat", kGroupModo, kPitchHz, 340., 8., kEnvAdsr, 6,
+   {ATK, DEC(3., 0.09), REL(4., 0.06),
     UNIT("Open", "Open", 0.15, "Pedal: closed (chick) .. open (both plates ring free)"),
     UNIT("Tght", "Tight", 0.5, "Clutch tightness: beating and mutual damping"),
     UNIT("Bow", "Bow", 0.5, "Strike: centre .. edge (denser, brighter)")},
-   20., "two coupled bronze plates on the pedal", 0, 1, 2, 3},
+   20., "two coupled bronze plates on the pedal", 0, 1, -1, 2, 2, 0.0},
   {"Modo Ride", "drumModoRide", kGroupModo, kPitchHz, 500., 12., kEnvAsr, 6,
    {TIME("Decay", "Decay", 0.1, 10., 2.6, "Ring of the disc"),
     {"Ping", "Ping", 0., 1.5, 0.6, kLin, uNum, "Stick ping"},
@@ -246,13 +249,42 @@ static const EngineSpec kEngines[kNumEngines] = {
     UNIT("Bow", "Bow", 0.6, "Towards the edge: brighter"), UNIT("Wash", "Wash", 0.5, "Wash"),
     TONE(0.5, "Wash band 4 .. 16 x the pitch")},
    20., "thin plate: 16 split dense modes, swell", 1, 0, -1, -1},
+  {"Crucible", "crucible", kGroupCrucible, kPitchHz, 420., 600., kEnvAsr, 9,
+   {{"Size", "Size", 0., 1., 0.5, kLin, uPct, "Size of the plate: longer decay, decay spectrum"},
+    {"Decay", "Decay", 0., 1., 0.7, kLin, uPct, "Frequency independent damping: up = less damping, longer"},
+    {"Tone", "Tone", 0., 1., 0.6, kLin, uPct, "Frequency dependent damping: up = brighter"},
+    {"Excit", "Excite", 0., 1., 0.3, kLin, uPct, "Stick: nylon .. wood tip, then a flatter angle (wider, louder)"},
+    {"Deform", "Deform", 0., 1., 0.3, kLin, uPct, "Thickness: up = thinner plate, crashier"},
+    {"Model", "Model", 1., 3., 1., kInt, uInt, "1 curved plate with hole, 2 + ghost transients, 3 no hole"},
+    {"Strike", "Strike", 0., 1., 0., kLin, uPct, "Where the stick hits: edge 0 %, mid 50 %, bell 100 %"},
+    {"Hand", "Hand", 0., 1., 0., kLin, uPct, "Key up = CHOKE gate: damping while the key is up"},
+    {"Choke", "Choke Time", 0.005, 2., 0.08, kExp, uTime, "Damping time of the hand / pressure choke"}},
+   20., "WMD Crucible: stick + curved plate of delay lines, no VCA", -1, -1, -1, -1},
+  {"Istanbul Ride", "additiveRide", kGroupAdditive, kPitchHz, 600., 7., kEnvAsr, 6,
+   {UNIT("Stick", "Stick Hardness", 1., "Felt mallet to hard stick. Softer contact takes longer and excites fewer high partials"),
+    UNIT("Vel", "Velocity to Hardness", 0.45, "Softer hits excite the plate with a softer contact"),
+    {"Disp", "Dispersion", 0., 2., 1., kLin, uRatio, "Compress or expand partial spacing around each group centre"},
+    {"Group", "Group Width", 1., 24., 6., kInt, uSemitones, "Width of each logarithmic group in semitones, centred on 600 Hz"},
+    {"Fold", "Spectral Fold", 400., 24000., 24000., kExp, uFoldHz, "Mirror partials at this frequency. Maximum bypasses folding"},
+    REL(12., 5.)},
+   20., "Istanbul Mehmet 20-inch bow / stereo additive resynthesis", -1, -1, -1, 5},
+  {"Dust Hat", "dustHat", kGroupHybridHats, kPitchHz, 740., 5., kEnvAdsr, 9,
+   {UNIT("Metal", "Metal Level", 0.42, "Level of the six inharmonic pulse oscillators"),
+    UNIT("Dust", "Dust Level", 0.55, "Level of the random unipolar impulses"),
+    UNIT("Noise", "Noise Level", 0.65, "Level of the white noise and its modulated delay"),
+    {"Density", "Dust Density", 30., 24000., 7200., kExp, uHz, "Mean number of random impulses per second"},
+    UNIT("Erode", "Erosion Amount", 0.65, "From dry white noise to a mix with a moving sub-millisecond delay"),
+    {"Freq", "Erosion Frequency", 120., 16000., 5600., kExp, uHz, "Centre frequency of the noise modulating the delay"},
+    UNIT("Width", "Erosion Bandwidth", 0.4, "Narrow to broad modulation band"),
+    DEC(4., 0.24), REL(4., 0.09)},
+   2400., "Metal + high-density Dust + white noise through a noise-modulated delay", -1, 7, -1, 8},
 };
 
 const EngineSpec& engineSpec(int i) { return kEngines[std::clamp(i, 0, kNumEngines - 1)]; }
 
 const char* groupName(int g)
 {
-  static const char* k[kNumGroups] = {"HI-HATS", "RIDES", "CYMBAL", "CRASHES", "MODO  (ACOUSTIC KIT)"};
+  static const char* k[kNumGroups] = {"HI-HATS", "RIDES", "CYMBAL", "CRASHES", "MODO  (ACOUSTIC KIT)", "CRUCIBLE  (PLATE MODEL)", "ADDITIVE", "HYBRID HI-HATS"};
   return k[std::clamp(g, 0, kNumGroups - 1)];
 }
 

@@ -142,7 +142,9 @@ float textToValue(const ParamDef& d, const std::string& text, int engineIndex)
     const auto* spec = engineIndex >= 0 ? slotSpec(engineIndex, slotOf(d)) : nullptr;
     if (spec == nullptr) return std::clamp(float(x) / 100.f, 0.f, 1.f);
     if (spec->unit == uTime && milli) x /= 1000.0;
-    if (spec->unit == uHz && kilo) x *= 1000.0;
+    if (spec->unit == uFoldHz && t == "off") return 1.f;
+    if ((spec->unit == uHz || spec->unit == uFoldHz) && kilo) x *= 1000.0;
+    if (spec->unit == uRatio && t.starts_with("x")) x = std::atof(t.c_str()+1);
     if (spec->unit == uPct) x /= 100.0;
     return float(spec->pos(x));
   }

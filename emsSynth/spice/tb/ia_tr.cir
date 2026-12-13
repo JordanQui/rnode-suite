@@ -1,0 +1,5 @@
+* inamp tran
+.include ../circuits/inamp.cir
+Vhi hi 0 SIN(0 1 1k)
+Rmic mic 0 1e9
+.end

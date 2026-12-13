@@ -31,7 +31,7 @@ Choisir un moteur dans le menu remet ses faders à leurs valeurs par défaut de 
 - **Enveloppe gate** `Env.asr(0, 1, decay)` avec la courbe de chaque moteur, fin de vie `Line.kr(life + decay)` et maintien de 2 s maximum.
 - **Hauteur par la note** : C1 (36) joue la hauteur de référence du moteur, +12 = une octave (`~drumPitchForNote`).
 - **Une nouvelle frappe ferme le gate de la précédente**, qui finit sa release : les queues se superposent comme dans le studio. 8 frappes sonnent au plus, la plus ancienne s'efface en 3 ms.
-- **Tranche** (`\drumStrip`) : Spread (position aléatoire tirée à chaque frappe), Pan (translation du champ stéréo), vrai Haas avec crossover (les graves ne bougent pas), EQ 4 bandes `BLowShelf` / `BPeakEQ` / `BPeakEQ` / `BHiShelf` avec les plages de la table de mixage. L'EQ se règle sur la courbe (glisser = fréquence / gain, molette = Q, double-clic = 0 dB) ou avec les potards.
+- **Tranche** (`\drumStrip`) : Spread (position aléatoire tirée à chaque frappe), Pan (translation du champ stéréo), EQ 4 bandes `BLowShelf` / `BPeakEQ` / `BPeakEQ` / `BHiShelf` avec les plages de la table de mixage. L'EQ se règle sur la courbe (glisser = fréquence / gain, molette = Q, double-clic = 0 dB) ou avec les potards.
 
 ## Distortion de l'Evolver, accordage
 
@@ -40,10 +40,29 @@ Choisir un moteur dans le menu remet ses faders à leurs valeurs par défaut de 
 
 ## Caractère analogique (evoPlugin)
 
-- Potard **Analog** dans DIST > OUTPUT : le même *Analog Character* que dans evoPlugin (`src/dsp/Analog.h`). 100 = usé, la valeur par défaut, comme pour tous les plugins de la suite : les sons d'usine et les presets enregistrés avant ce réglage jouent à 100. 50 = nominal. 0 = circuit idéal, c'est-à-dire la MDM1 à l'échantillon près.
+- Le synthé est **toujours pleinement analogique** : le même *Analog Character* que dans evoPlugin (`src/dsp/Analog.h`), fixé à 100 (usé), sans potard ni paramètre d'automation. Une autre valeur dans un ancien preset est ignorée. Le moteur garde l'échelle pour les mesures (`kck_warmbench`, `kck_selftest`) : 50 = nominal. 0 = circuit idéal, c'est-à-dire la MDM1 à l'échantillon près.
 - **Tolérances par voix** : chaque voix du pool a ses composants (accord ±2,5 cents, temps ±4 %, fréquences des faders ±2 %, gain ±3 % à 50). Deux frappes successives ne sont donc jamais tout à fait identiques.
-- **Jitter VCO** sur la hauteur (≈ 0,4 + 0,2 cent rms), **VCA OTA** (tanh décalé : compresse les crêtes des frappes fortes, un peu d'harmonique 2), **étage d'entrée de l'A/D** devant la distortion de l'Evolver (genou doux à 0,7, seulement quand la distortion est active), **étage de sortie** (+0,6 dB vers 90 Hz, −1 dB en plateau à partir de 14 kHz).
+- **Jitter VCO** sur la hauteur (≈ 0,4 + 0,2 cent rms), **VCA OTA** (tanh décalé : compresse les crêtes des frappes fortes, un peu d'harmonique 2), **étage d'entrée de l'A/D** devant la distortion de l'Evolver (genou doux à 0,7, seulement quand la distortion est active).
+- **Ampli de ligne de la piste** (`src/dsp/LineAmp.h`) : le circuit de réchauffement. Les moteurs sont des SynthDefs et ne modélisent aucun circuit. On modélise donc celui qui, dans une boîte à rythmes analogique, porte la somme des frappes jusqu'à la console : un étage à émetteur commun en classe A, couplé en alternatif, placé avant la tranche. Ce n'est pas un effet, c'est le circuit :
+  - non-linéarité du transistor : courbure re = VT/Ie (H2 à bas niveau), blocage exponentiel d'un côté et saturation Vce de l'autre (limites asymétriques, 1 et 2,23 Iq) ;
+  - mémoire : le condensateur d'entrée se charge par le courant de base et, en saturation, par la jonction base-collecteur. La polarisation glisse, comprime les cycles suivants et revient par Rb·Cin (47 ms) ;
+  - un circuit par côté qui porte la **somme** des frappes : intermodulation et mémoire d'une frappe à la suivante. Une frappe centrée reste mono (le côté droit est alors calculé une seule fois).
+  - Valeurs de composants : hypothèse de modélisation, puisqu'aucun schéma n'existe pour une SynthDef (Iq 1 mA, Re 1 k, Rc 4,3 k, 12 V, β 200, Cin 1 µF, Rb 47 k, Rs 1 k).
+  - Laissés de côté, ordres de grandeur à l'appui (`kck_warmbench stage`) : l'échauffement (la classe A dissipe *moins* avec le signal : −0,5 K, +0,009 dB), l'affaissement de l'alimentation (courant quasi constant en classe A) et le pôle Miller (> 300 kHz).
+- L'ancienne **EQ de sortie** d'evoPlugin (+0,6 dB vers 90 Hz, −1 dB au-dessus de 14 kHz, doublés à 100) est retirée : aucun circuit de la chaîne ne la justifiait. Conséquence mesurée : à 100, les frappes sont 0,3 à 1,4 dB sous leur ancien niveau, et la balance graves / aigus n'est plus teintée.
 - Non repris d'evo : le ladder non linéaire et le mixeur saturant. Les moteurs de kick n'ont pas ces étages.
+
+### Mesures (`kck_warmbench`)
+
+| | Analog 50 | Analog 100 |
+|---|---|---|
+| H2 / H3, sinus à 0,8 | −50,8 / −77 dB | −43,6 / −61 dB |
+| THD à 0,8 / 1,4 | 0,29 % / 0,55 % | 0,67 % / 5,0 % |
+| IMD (60 Hz + 3 kHz, corps 0,8) | 0,84 % | 2,3 % |
+| Après 150 ms saturé : gain, H2 d'une sonde 1 kHz à +2 ms | −0,20 dB, −39 dB | −0,37 dB, −35 dB |
+| Retour (gain à 0,01 dB près ; H2 de la sonde au repos) | 100 à 200 ms ; −75 dB | 100 à 200 ms ; −69 dB |
+
+Aliasing résiduel (sinus 7 kHz à 1,0, Analog 100) : −58 dB en 1x, −107 dB en 2x, −113 dB en 4x. Le circuit est **multirate** : la part linéaire de la charge de Cin (couplage et part linéaire du courant de base, un seul pôle) est calculée à chaque échantillon. La part non linéaire, qui varie lentement (≥ 1 ms), est intégrée par blocs de 16 échantillons et suit en rampe la pente du bloc précédent. Les mesures ci-dessus sont identiques à 0,1 dB près à la version échantillon par échantillon, pour un coût 5 fois plus faible (0,11 % d'un cœur en 4x). CPU, motif dense en doubles-croches avec 8 frappes qui se chevauchent, Analog 100 : −10 à −24 % selon le moteur par rapport à la version précédente (−15 % au total). Les caches d'exponentielles (enveloppes EnvGen, LagUD) donnent des valeurs identiques à l'échantillon près. Analog 0 reste identique à l'échantillon près aux 34 sons d'usine d'avant.
 
 ## Calcul en 64 bits
 
@@ -63,6 +82,8 @@ cmake --build build -j8
 ./build/kck_selftest_artefacts/Release/kck_selftest       # moteurs, hauteurs, vel / molette / aftertouch, presets, état, distortion
 ./build/kck_render 8 808.wav 2 36                         # rendu WAV d'un son d'usine (+ % CPU, crête)
 ./build/kck_snapshot_artefacts/Release/kck_snapshot ui.png 7   # capture de l'interface
+./build/kck_warmbench stage                               # mesures de l'ampli de ligne (harmoniques, IMD, mémoire, aliasing)
+./build/kck_warmbench cpu 8 5                             # CPU par moteur, Analog 0 / 100 (moyenne et pire bloc)
 ```
 
 Le plugin est validé par `auval -v aumu Kck1 Rnod`. Une frappe coûte environ 1 à 2 % d'un cœur en 4x.

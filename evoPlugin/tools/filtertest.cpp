@@ -1,7 +1,7 @@
 // Measures the lowpass passband / bass response vs resonance and drive.
 #include <cmath>
 #include <cstdio>
-#include "dsp/Modules.h"
+#include "dsp/Cem3397.h"
 
 static float measure(float hz, float cutoff, float res, bool fourPole, float amp, float sr = 48000.f)
 {

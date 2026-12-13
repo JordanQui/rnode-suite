@@ -47,6 +47,7 @@ Pour MODAL (et MI, moins fort), le **crack** de la peau : au-delà du dixième m
 - **Molette** : une destination au choix (Muffle, Color, Snappy, Decay, Tune, Wire Tone, Stick, Drive), profondeur bipolaire.
 - **Aftertouch** (canal, et polyphonique sur la note qui sonne) sur le VCA, comme `~drumGateEnv` : à droite, la frappe dure TOUCH HIT puis la pression tient le son (lissage de 10 ms en montée, 60 ms en descente, comme le MDM1). À gauche, la pression étouffe la caisse. Ici le choke est physique : c'est une main sur la peau qui amortit peaux, timbre et fût. Relâcher la pression ne fait pas revenir le son (mesuré : −16 dB avant, rien après).
 - **Hit spread** : chaque frappe tombe à sa propre place aléatoire dans le champ stéréo (au centre : le niveau mono des deux côtés, comme `~drumOut`).
+- **Haas** (tranche `\drumStrip` du MDM1, repris de kickSynth) : au-dessus du crossover (80 Hz .. 8 kHz) le côté droit est retardé (1 .. 40 ms, interpolation cubique), fondu à puissance constante avec le son sec ; les graves ne bougent pas. À 0 il est contourné (sortie identique, aucun coût).
 - **Hauteur** : la caisse sonne à TUNE sur la note 60 (C3, la référence des snares du MDM1). +12 donne l'octave au-dessus (Key Track 100 %).
 - **Note off** : *One Shot* (la caisse sonne jusqu'au bout) ou *Gate* (le note off relâche le VCA en RELEASE, comme les pistes du MDM1). **Flam** : une note de grâce à 45 % de la vélocité, 4 à 60 ms avant chaque frappe.
 
@@ -54,9 +55,19 @@ Pour MODAL (et MI, moins fort), le **crack** de la peau : au-delà du dixième m
 
 Section **DIST > OUTPUT** : le même étage que dans evoPlugin et pearlSynth (`DistortionGate`), après le VCA et avant le niveau. Écrêteur tanh jusqu'à +40 dB, anti-repliement ADAA, noise gate intégré (maintien 25 ms, hystérésis, fermeture 10 ms) qui coupe la queue saturée. DIST 0 = court-circuité, 1 = gate seul. Mesuré sur un 808 long : facteur de crête 2,6 → 1,3 à 99, et à 60 la queue est coupée à 0,75 s au lieu de 1,05 s.
 
+## Caractère analogique
+
+Le synthé est **toujours pleinement analogique** : *Analog Character* fixé à 100 (usé), sans potard ni paramètre d'automation ; une autre valeur dans un ancien preset est ignorée. Le moteur garde l'échelle pour les mesures (0 = circuit idéal, 50 = nominal). Il reprend l'*Analog Character* d'evoPlugin : tolérances, jitter de la hauteur, VCA OTA, étage d'entrée de l'A/D devant la distortion. S'y ajoute l'**ampli de ligne de la voix** (`src/dsp/LineAmp.h`, le même circuit que dans KickSynth) : un étage discret à émetteur commun en classe A, couplé en alternatif, entre la distortion et le niveau. Il ne s'agit pas d'un effet, c'est un circuit modélisé :
+
+- non-linéarité du transistor : courbure re = VT/Ie (H2 à bas niveau), blocage exponentiel d'un côté et saturation Vce de l'autre ;
+- mémoire : le condensateur d'entrée se charge par le courant de base et, en saturation, par la jonction base-collecteur. Après une frappe forte, la polarisation a glissé : le roulement ou le flam qui suit trouve l'étage là où le coup précédent l'a laissé, et il récupère par Rb·Cin (47 ms) ;
+- multirate : la part non linéaire de la charge est intégrée par blocs de 16 échantillons, la part linéaire (passe-haut de couplage) à chaque échantillon. Mesures identiques à la version échantillon par échantillon, aliasing −107 dB en 2x, coût divisé par 5.
+
+L'ancienne EQ de sortie d'evoPlugin (+0,6 dB vers 90 Hz, −1 dB au-dessus de 14 kHz) est retirée, car aucun circuit ne la justifiait. Mesuré sur les sons d'usine à Analog 100, niveau égalisé, par rapport à la version précédente : −0,3 à −0,8 dB sous 100 Hz, +0,5 à +1,3 dB au-dessus de 8 kHz. Le niveau reste à 0,4 dB de l'idéal. CPU (motif en doubles-croches, 4x, `snr_warmbench cpu`) : −0,3 à −6 % selon le son, −2,5 % au total, le circuit compris. Les gains de panoramique ne sont plus recalculés tant que la position ne bouge pas. L'étage transistor de sommation (DRIVE) reste celui du moteur.
+
 ## Moteur
 
-Suréchantillonné 1x / 2x / 4x (décimateurs halfband d'evoPlugin, en stéréo). Toute la sortie tourne au taux suréchantillonné : distortion, niveau, position stéréo, coupure DC et ampli de sortie (coude doux au-dessus de −2 dBFS). Coût en 4x : environ 1 % d'un cœur en jouant sans arrêt, 1,5 % dans le pire cas (MODAL + SPRING + rim + fût, decays au maximum). La voix se met en veille dès que tout s'est éteint.
+Suréchantillonné 1x / 2x / 4x (décimateurs halfband d'evoPlugin, en stéréo). Toute la sortie tourne au taux suréchantillonné : distortion, niveau, position stéréo, Haas, coupure DC et ampli de sortie (coude doux au-dessus de −2 dBFS). Coût en 4x : environ 1 % d'un cœur en jouant sans arrêt, 1,5 % dans le pire cas (MODAL + SPRING + rim + fût, decays au maximum). La voix se met en veille dès que tout s'est éteint.
 
 ## Sons d'usine
 
@@ -71,7 +82,8 @@ Les librairies (JUCE, eurorack/stmlib) sont celles d'evoPlugin : un dossier `lib
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j8
-./build/snr_selftest_artefacts/Release/snr_selftest     # presets, MIDI, modèles, jeu MDM1, distortion
+./build/snr_selftest_artefacts/Release/snr_selftest     # presets, MIDI, modèles, jeu MDM1, distortion, ampli de ligne
+./build/snr_warmbench cpu | hash <analog> | raw <son> <fichier> <analog>   # CPU, sommes de contrôle bit à bit, rendus A/B
 ./build/snr_hosttest_artefacts/Release/snr_hosttest     # charge le VST3 comme un hôte
 ./build/snr_render 0 snare.wav 1.5 60                   # rendu WAV d'un son d'usine (+ % CPU)
 NOTES="0:60:1,0.25:60:0.4" ./build/snr_render 4 v.wav 1 # motif de notes : temps:note:vélocité

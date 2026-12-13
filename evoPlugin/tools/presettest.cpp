@@ -39,8 +39,8 @@ int main()
   check(allUser, "only user presets are loaded");
 
   // 3. host program API
-  p.setCurrentProgram(a);
-  check(value(p, "lpfFreq") == 77 && value(p, "voiceMode") == 1, "host loads preset A");
+  p.loadPreset(a);
+  check(value(p, "lpfFreq") == 77 && value(p, "voiceMode") == 1, "preset A loads");
 
   // 4. MIDI bank select + program change on the audio thread
   midi.addEvent(juce::MidiMessage::controllerEvent(1, 0, b / 128), 0);
@@ -48,7 +48,7 @@ int main()
   p.processBlock(buf, midi);
   check(value(p, "lpfFreq") == 40 && value(p, "lpfRes") == 100 && value(p, "voiceMode") == 0,
         "program change recalls preset B");
-  check(p.getCurrentProgram() == b, "current program follows program change");
+  check(p.currentPreset() == b && p.getCurrentProgram() == b % 128, "current program follows program change");
   midi.clear();
   midi.addEvent(juce::MidiMessage::controllerEvent(1, 0, a / 128), 0);
   midi.addEvent(juce::MidiMessage::programChange(1, a % 128), 0);
@@ -62,7 +62,7 @@ int main()
   check(p.isPresetModified(), "editing a knob marks the preset modified");
   check(p.replacePreset(a), "replace current preset");
   check(!p.isPresetModified(), "not modified after replace");
-  check(p.presets.nameOf(p.getCurrentProgram()) == "__evo_selftest_A__", "replace keeps name and slot");
+  check(p.presets.nameOf(p.currentPreset()) == "__evo_selftest_A__", "replace keeps name and slot");
   p.loadPreset(b);
   p.loadPreset(p.presets.indexOf("__evo_selftest_A__", true));
   check(value(p, "lpfFreq") == 123 && value(p, "voiceMode") == 1, "replaced values are recalled");
@@ -76,8 +76,8 @@ int main()
     p.setCurrentProgram(p.getCurrentProgram());           // host echo, message thread
     std::thread audio([&] { p.setCurrentProgram(p.getCurrentProgram()); }); // host echo, audio thread
     audio.join();
-    check(value(p, "lpfFreq") == 99 && p.getCurrentProgram() == idx, "save survives the host echo");
-    std::thread audio2([&] { p.setCurrentProgram(a); }); // VST3 program parameter from the audio thread
+    check(value(p, "lpfFreq") == 99 && p.currentPreset() == idx, "save survives the host echo");
+    std::thread audio2([&] { p.setCurrentProgram(a % 128); }); // VST3 program parameter from the audio thread
     audio2.join();
     check(value(p, "lpfFreq") == 123, "host program change on the audio thread loads the preset");
     check(p.deletePreset(p.presets.indexOf("__evo_selftest_C__", true)), "delete preset C");
@@ -90,7 +90,37 @@ int main()
         "init restores defaults");
   check(value(p, "mpeBendRange") == 24, "init keeps the MPE bend range (controller setting)");
 
-  // 8. clean up
+  // 8. banks of 128: the preset after the 128th stays loaded when the host
+  // echoes its program, and the host can change program inside a bank
+  if (p.presets.size() >= 256)
+  {
+    auto loaded = [&](int index) {
+      std::vector<int> v;
+      return p.currentPreset() == index && p.presets.copyValues(index, v) && !p.isPresetModified();
+    };
+    bool all = true;
+    for (int i = 0; i < 256; ++i)
+    {
+      p.loadPreset(i);
+      p.setCurrentProgram(juce::jlimit(0, p.getNumPrograms() - 1, p.getCurrentProgram())); // what a VST3 host does
+      all = all && loaded(i) && p.getProgramName(p.getCurrentProgram()) == p.presets.nameOf(i);
+    }
+    check(all, "256 presets load and survive the host echo");
+    p.setCurrentProgram(3);
+    check(loaded(128 + 3), "host program 4 in bank 2");
+    for (int i : {0, 128, 255, 127, 130})
+    {
+      midi.clear();
+      midi.addEvent(juce::MidiMessage::controllerEvent(1, 0, i / 128), 0);
+      midi.addEvent(juce::MidiMessage::programChange(1, i % 128), 0);
+      p.processBlock(buf, midi);
+      check(loaded(i), "bank select + program change");
+    }
+    midi.clear();
+  }
+  else std::printf("SKIP  banks (fewer than 256 presets)\n");
+
+  // 9. clean up
   check(p.deletePreset(p.presets.indexOf("__evo_selftest_A__", true)), "delete preset A");
   check(p.deletePreset(p.presets.indexOf("__evo_selftest_B__", true)), "delete preset B");
 

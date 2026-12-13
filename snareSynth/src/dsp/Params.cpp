@@ -98,6 +98,12 @@ std::string valueToText(const ParamDef& d, float v)
     case kRelease: return seconds(releaseSeconds(v));
     case kSemisInt: return fmt("%.0f st", double(v));
     case kAnalog: return v <= 0.0 ? "Ideal" : fmt("%.0f", double(v));
+    case kHaasDelay: return fmt("%.1f ms", double(haasSeconds(v)) * 1000.0);
+    case kHaasFreq:
+    {
+      const double hz = double(haasHz(v));
+      return hz < 1000.0 ? fmt("%.0f Hz", hz) : fmt("%.2f kHz", hz / 1000.0);
+    }
     case kOversampling:
     {
       static const char* k[] = {"1x", "2x", "4x"};
@@ -128,6 +134,18 @@ float textToValue(const ParamDef& d, const std::string& text)
     if (t.rfind("gate", 0) == 0) return 1.f;
   }
   if (d.format == kFlam && t.rfind("off", 0) == 0) return 0.f;
+  // typed in ms / Hz (kHz)
+  if (d.format == kHaasDelay)
+  {
+    const double ms = std::atof(t.c_str());
+    if (ms > 0.0) return std::clamp(float(100.0 * std::log(ms) / std::log(40.0)), d.min, d.max);
+  }
+  if (d.format == kHaasFreq)
+  {
+    double hz = std::atof(t.c_str());
+    if (t.find('k') != std::string::npos) hz *= 1000.0;
+    if (hz > 0.0) return std::clamp(float(100.0 * std::log(hz / 80.0) / std::log(100.0)), d.min, d.max);
+  }
   if (d.format == kTune)
   {
     // typed in Hz

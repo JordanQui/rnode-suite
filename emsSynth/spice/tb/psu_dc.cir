@@ -1,0 +1,5 @@
+* Power supply DC bench: unregulated 33 V on C101 (nominal mains, H-PS2).
+* Run with the transformer off: circuit_op psu_dc.cir ... -p vsec=0 (ngspice: alterparam vsec=0).
+.include ../circuits/psu.cir
+Vdc ur m9 dc 33
+.end

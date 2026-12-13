@@ -7,9 +7,12 @@
 //  - MOD: velocity and mod wheel depth of every slot (bipolar, the "vel" and
 //    "mw" sliders of the MDM1), aftertouch VCA,
 //  - PLAY: tuning, key tracking, spread, voice mode, analog tolerance,
+//  - STEREO: the Haas of the MDM1 channel strip,
 //  - the Evolver's distortion stage, the output, tuning tables, oversampling.
 // JUCE-independent so the offline renderer can use it.
 #pragma once
+
+#include "Catalog.h"
 
 #include <string>
 #include <vector>
@@ -29,7 +32,7 @@ namespace hht
 
 #define HHT_PARAMS(X)                                                        \
   /* --- engine and its slots (fader positions) ----------------------- */  \
-  X(engine, "Engine", 0, 27, 0, 1, kEngine)                                  \
+  X(engine, "Engine", 0, kNumEngines - 1, 0, 1, kEngine)                                  \
   X(p1, "Param 1", 0, 1, 0.5f, 0, kSlot)                                     \
   X(p2, "Param 2", 0, 1, 0.5f, 0, kSlot)                                     \
   X(p3, "Param 3", 0, 1, 0.5f, 0, kSlot)                                     \
@@ -65,7 +68,12 @@ namespace hht
   X(tuning, "Tuning", 0, 17, 0, 1, kTuning)                                  \
   X(tuningRoot, "Tuning Root", 0, 11, 0, 1, kKey)                            \
   X(oversampling, "Oversampling", 0, 2, 2, 1, kOversampling)               \
-  X(modelRate, "Model Rate", 0, 1, 0, 1, kModelRate)
+  X(modelRate, "Model Rate", 0, 1, 0, 1, kModelRate)                        \
+  /* --- the Haas of the MDM1 strip (appended: automation indices of the \
+     older parameters do not move) ------------------------------------ */ \
+  X(haasMix, "Haas", 0, 100, 0, 0.1f, kPercent)                              \
+  X(haasDelay, "Haas Delay", 0.001f, 0.04f, 0.015f, 0, kTime)                \
+  X(haasFreq, "Haas Freq", 80, 8000, 700, 0, kHz)
 
 enum ParamId : int
 {

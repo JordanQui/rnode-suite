@@ -1,0 +1,16 @@
+* testbench: filter self-oscillation (Response 10), kicked by a small pulse
+.include ../circuits/filter.cir
+.param pr=1.0
+Vin pb24i 0 PULSE(0 0.2 1m 1u 1u 0.2m 10)
+Rpin pb24i pb24 {rpin}
+Vc pb30i 0 0
+Rpinc pb30i pb30 {rpin}
+.options method=trap reltol=1e-5
+.control
+tran 5u 0.6 0 5u
+meas tran vmax MAX v(out) from=0.5 to=0.6
+meas tran vmin MIN v(out) from=0.5 to=0.6
+meas tran t1 WHEN v(out)=-0.25 RISE=2 from=0.5
+meas tran t2 WHEN v(out)=-0.25 RISE=52 from=0.5
+.endc
+.end

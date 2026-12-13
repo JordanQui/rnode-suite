@@ -3,11 +3,12 @@
 #include "PluginEditor.h"
 
 // The sequencer is not exposed (not wanted in the plug-in): its parameters
-// stay at their defaults (sequencer off) inside the engine.
+// stay at their defaults (sequencer off) inside the engine. Neither is the
+// Analog Character: the synth is always fully analog (default, 100).
 bool EvoProcessor::isHidden(const evo::ParamDef& d)
 {
   static const char* hidden[] = {"bpm", "clockDiv", "trigMode", "s1Dest", "s2Dest", "s3Dest", "s4Dest",
-                                 "o3ShapeSeq", "o4ShapeSeq"};
+                                 "o3ShapeSeq", "o4ShapeSeq", "analog"};
   if (d.id.rfind("seq", 0) == 0) return true; // seqOn + 64 steps
   for (auto* h : hidden)
     if (d.id == h) return true;
@@ -222,7 +223,7 @@ void EvoProcessor::processCommon(int n, juce::MidiBuffer& midi, Render&& render)
     if (m.isProgramChange())
       programChangeRealtime(bankMsb.load() * 128 + m.getProgramChangeNumber());
     else if (m.isController() && m.getControllerNumber() == 0)
-      bankMsb = m.getControllerValue(); // Bank Select MSB
+      bankSelect(m.getControllerValue());
     else if (m.isSysEx())
       mts.parseSysEx(m.getRawData(), m.getRawDataSize()); // MIDI Tuning Standard
     else if (mtsOn && m.isNoteOn() && mts.shouldFilterNote(m.getNoteNumber(), ml::MTSTuning::kNoChannel))
@@ -252,10 +253,22 @@ void EvoProcessor::programChangeRealtime(int index)
   });
   if (ok)
   {
-    currentProgram = index;
+    setCurrentIndex(index);
     pendingScalaProgram = index;
     triggerAsyncUpdate();
   }
+}
+
+// Bank Select MSB (audio thread). It counts for the next program change; in
+// VST3 the program change is a host parameter that says nothing when the number
+// stays the same and can come before the bank, so there the bank switches at
+// once, on the same program number.
+void EvoProcessor::bankSelect(int bank)
+{
+  bankMsb = bank;
+  const int index = currentIndex.load();
+  if (wrapperType == wrapperType_VST3 && bank != index / kHostPrograms)
+    programChangeRealtime(bank * kHostPrograms + index % kHostPrograms);
 }
 
 void EvoProcessor::handleAsyncUpdate()
@@ -279,14 +292,17 @@ int EvoProcessor::getNumPrograms() { return kHostPrograms; }
 const juce::String EvoProcessor::getProgramName(int index)
 {
   if (presets.size() == 0 && index == 0) return "Init";
-  return index < presets.size() ? presets.nameOf(index) : juce::String("-");
+  const auto name = presets.nameOf(currentIndex.load() / kHostPrograms * kHostPrograms + index);
+  return name.isNotEmpty() ? name : juce::String("-");
 }
 
 void EvoProcessor::setCurrentProgram(int index)
 {
   // hosts echo the current program back after every change: ignore it,
   // reloading would throw away what was just saved or edited
-  if (index == currentProgram.load() || index < 0 || index >= presets.size()) return;
+  if (index == getCurrentProgram() || index < 0 || index >= kHostPrograms) return;
+  index += bankMsb.load() * kHostPrograms;
+  if (index >= presets.size()) return;
   if (juce::MessageManager::existsAndIsCurrentThread()) loadPreset(index);
   else programChangeRealtime(index); // VST3 program parameter, audio thread
 }
@@ -305,7 +321,7 @@ void EvoProcessor::loadPreset(int index)
     juce::String scl, kbm;
     if (presets.copyScala(index, scl, kbm) && scl.isNotEmpty()) setScala(scl, kbm);
   }
-  currentProgram = index;
+  setCurrentIndex(index);
   rebuildTuning();
   updateHostDisplay(ChangeDetails().withProgramChanged(true));
 }
@@ -330,7 +346,7 @@ int EvoProcessor::savePreset(const juce::String& name)
   const int index = presets.indexOf(name.trim(), true);
   if (index >= 0)
   {
-    currentProgram = index;
+    setCurrentIndex(index);
     updateHostDisplay(ChangeDetails().withProgramChanged(true));
   }
   return index;
@@ -342,7 +358,7 @@ bool EvoProcessor::replacePreset(int index)
   const bool scala = values[size_t(evo::tuning)] == evo::kTunScala;
   if (!presets.overwrite(index, values, scala ? sclText : juce::String(), scala ? kbmTextValue : juce::String()))
     return false;
-  currentProgram = index;
+  setCurrentIndex(index);
   updateHostDisplay(ChangeDetails().withProgramChanged(true));
   return true;
 }
@@ -363,14 +379,14 @@ void EvoProcessor::initSound()
 bool EvoProcessor::isPresetModified() const
 {
   std::vector<int> stored;
-  if (!presets.copyValues(currentProgram.load(), stored)) return false;
+  if (!presets.copyValues(currentIndex.load(), stored)) return false;
   const auto now = captureValues();
   for (auto& [id, prm] : paramObjs)
     if (!isPerformanceSetting(id) && now[size_t(id)] != stored[size_t(id)]) return true;
   if (now[size_t(evo::tuning)] == evo::kTunScala)
   {
     juce::String scl, kbm;
-    presets.copyScala(currentProgram.load(), scl, kbm);
+    presets.copyScala(currentIndex.load(), scl, kbm);
     return scl != sclText || kbm != kbmTextValue;
   }
   return false;
@@ -379,7 +395,7 @@ bool EvoProcessor::isPresetModified() const
 bool EvoProcessor::deletePreset(int index)
 {
   if (presets.isFactory(index) || !presets.remove(index)) return false;
-  currentProgram = juce::jlimit(0, std::max(0, presets.size() - 1), index - 1);
+  setCurrentIndex(juce::jlimit(0, std::max(0, presets.size() - 1), index - 1));
   updateHostDisplay(ChangeDetails().withProgramChanged(true));
   return true;
 }
@@ -387,7 +403,7 @@ bool EvoProcessor::deletePreset(int index)
 void EvoProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
   auto state = apvts.copyState();
-  state.setProperty("presetName", presets.nameOf(currentProgram.load()), nullptr);
+  state.setProperty("presetName", presets.nameOf(currentIndex.load()), nullptr);
   state.setProperty("scl", sclText, nullptr);
   state.setProperty("kbm", kbmTextValue, nullptr);
   if (auto xml = state.createXml()) copyXmlToBinary(*xml, destData);
@@ -404,7 +420,7 @@ void EvoProcessor::setStateInformation(const void* data, int sizeInBytes)
       apvts.replaceState(state);
       rebuildTuning();
       const int index = presets.indexOf(name);
-      if (index >= 0) currentProgram = index;
+      if (index >= 0) setCurrentIndex(index);
     }
 }
 

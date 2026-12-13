@@ -102,6 +102,8 @@ endfunction()
 granu_tool(granu_test tools/granutest.cpp)
 # Offline renderer: factory programs on a sample of the database -> WAV, CPU
 granu_tool(granu_render tools/render.cpp)
+# Analog warmth bench (CPU, bit-exact checksums)
+granu_tool(granu_warmbench tools/warmbench.cpp)
 # Editor snapshot (PNG)
 granu_tool(granu_snapshot tools/snapshot.cpp)
 

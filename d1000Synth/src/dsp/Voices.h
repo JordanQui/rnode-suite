@@ -77,7 +77,7 @@ public:
   double outDc() const { return dcOut; }
   double iterations = 0.0, samples = 0.0;  // Newton statistics
   double hzNow() const;                    // twin-T frequency set by the LDRs now
-  void debugOp(double* out) const { for (int i = 0; i < N; ++i) out[i] = x[i]; out[8] = opGm; out[9] = opGp; out[10] = opGmF; out[11] = opGpF; }
+  void debugOp(double* out) const { for (int i = 0; i < N; ++i) out[i] = x[i]; out[7] = vb; out[8] = opGm; out[9] = opGp; out[10] = opGmF; out[11] = opGpF; }
 
   // Small-signal analysis at the DC operating point: dominant pole pair of
   // the loop for a twin-T frequency f0 and a trimmer rho. Returns false if
@@ -100,8 +100,12 @@ public:
   } cal;
 
 private:
-  static constexpr int N = 8;
-  enum Node { G = 0, K, P, O, A, M1, M2, B };
+  static constexpr int N = 7;
+  enum Node { G = 0, K, P, O, A, M1, M2 };
+  double stageCurrent() const;
+  double vb = 40.0;               // stage supply (after the decoupling filter)
+  double followerI = 0.0, screenI = 0.0;
+  double xPrev[N]{};
   void buildLinear();
   void newton(double trig, double supply, bool dc);
 
@@ -110,7 +114,7 @@ private:
   double rho = 1.0;
   double x[N]{};
   double Glin[N][N]{};
-  TrapCap caps[7];
+  TrapCap caps[6];
   int nCaps = 0;
   double lastI = 0.0, dcOut = 20.0, dcSupply = 44.0;
   double opGm = 0, opGp = 0, opGmF = 0, opGpF = 0, opGk = 0, opGkF = 0; // linearised tubes at the DC point
@@ -165,19 +169,21 @@ public:
   double step(double vin, double supply); // returns the plate voltage
   double plateCurrent() const { return lastIp; }
   double plateDc() const { return dcPlate; }
+  void setDecoupling(double c) { cDec = c; } // hum: a dried out capacitor
   Triode tube;
   double iterations = 0.0, samples = 0.0;
 
 private:
-  static constexpr int N = 5;
-  enum Node { S = 0, G, K, P, B };
-  void newton(double vin, double supply, bool dc);
+  static constexpr int N = 4;
+  enum Node { S = 0, G, K, P };
+  void newton(double vin, bool dc);
   double fs = 96000.0;
   double rs = 33e3, cin = 47e-9, rg = 1e6, rk = 1.8e3, ck = 10e-6, rp = 100e3, rDec = 4.7e3, cDec = 47e-6,
-         cMiller = 80e-12;
-  double x[N]{};
+         cMiller = 1.7e-12;
+  double x[N]{}, xPrev[N]{};
+  double vb = 44.0;
   double Glin[N][N]{};
-  TrapCap caps[4];
+  TrapCap caps[3];
   double lastIp = 0.0, dcPlate = 30.0;
 };
 

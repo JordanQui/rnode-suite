@@ -59,6 +59,7 @@ void Engine::prepare(double sampleRate)
   decShortL.design(11, 8.0);
   decLongR.design(47, 9.0);
   decShortR.design(11, 8.0);
+  haas.allocate(hostSr * double(kMaxOversampling));
   osIndex = -1;
   applyOversampling(pi(oversampling));
 }
@@ -79,6 +80,9 @@ void Engine::applyOversampling(int index)
   dcL.clear();
   dcR.clear();
   dcCoeffs = {1. - kTwoPi * 8. / outRate.sr};
+  lineAmp.setRate(outRate.sr);
+  lineAmp.reset();
+  haas.setRate(outRate.sr);
   levelCoef = 1. - std::exp(-1. / (0.006 * outRate.sr));
   levelInit = false;
   reset();
@@ -88,7 +92,6 @@ void Engine::reset()
 {
   for (auto& v : voices) v.stop();
   std::fill(std::begin(held), std::end(held), false);
-  sustain = false;
   live.note.store(-1);
 }
 
@@ -121,6 +124,17 @@ void Engine::strike(int n, double velocity)
 {
   updateShared();
   const bool choke = pi(voiceMode) == kVoiceChoke;
+  // one physical object (Crucible): the hit goes to the plate already ringing
+  {
+    const double va = clampd(p[velAmp] / 100., 0., 1.);
+    const double amp = 0.8 * (1. - va + va * velocity);
+    for (auto& v : voices)
+      if (v.active() && v.restrike(shared, n, velocity, amp, pressure, ++stamp, choke))
+      {
+        live.triggers.fetch_add(1, std::memory_order_relaxed);
+        return;
+      }
+  }
   // MDM1: a new hit closes the gate of the previous one (it goes to its
   // release: a closed hat chokes an open one, crashes pile up)
   for (auto& v : voices)
@@ -175,9 +189,8 @@ void Engine::noteOff(int n)
 {
   n = std::clamp(n, 0, 127);
   held[n] = false;
-  if (!sustain)
-    for (auto& v : voices)
-      if (v.gated() && v.note() == n) v.release();
+  for (auto& v : voices)
+    if (v.gated() && v.note() == n) v.release();
   bool any = false;
   for (bool h : held) any = any || h;
   if (!any) live.note.store(-1, std::memory_order_relaxed);
@@ -186,7 +199,6 @@ void Engine::noteOff(int n)
 void Engine::allNotesOff()
 {
   std::fill(std::begin(held), std::end(held), false);
-  sustain = false;
   for (auto& v : voices) v.release();
   live.note.store(-1, std::memory_order_relaxed);
 }
@@ -198,15 +210,6 @@ void Engine::controller(int cc, double v)
   switch (cc)
   {
     case 1: wheel = clampd(v, 0., 1.); break;
-    case 64:
-    {
-      const bool on = v >= 0.5;
-      if (sustain && !on)
-        for (auto& vo : voices)
-          if (vo.gated() && !held[std::clamp(vo.note(), 0, 127)]) vo.release();
-      sustain = on;
-      break;
-    }
     case 120:
     case 123: allNotesOff(); break;
     default: break;
@@ -269,6 +272,10 @@ void Engine::process(double* outL, double* outR, int n)
     level = levelTarget;
     levelInit = true;
   }
+  Haas::Settings hs;
+  hs.mix = clampd(p[haasMix] / 100., 0., 1.);
+  hs.delay = p[haasDelay];
+  hs.freq = p[haasFreq];
   double peak = 0.;
   int done = 0;
   while (done < n)
@@ -292,15 +299,18 @@ void Engine::process(double* outL, double* outR, int n)
       for (auto& v : voices)
         if (v.active()) v.render(shared, bufL + s, bufR + s, m);
     }
-    // back end at the engine rate: level, output coupling, analog output
-    // stage (evoPlugin's analog character, ANALOG / 50), output amplifier
+    // the line amplifier of the track (analog character, ANALOG / 50) carries
+    // the sum of the hits; then, at the engine rate: level, output coupling,
+    // output amplifier
+    lineAmp.process(bufL, bufR, need, clampd(p[analog], 0., 100.) / 50.);
+    // the MDM1 channel strip: Haas (highs of the right side delayed)
+    haas.process(hs, bufL, bufR, need);
     for (int i = 0; i < need; ++i)
     {
       level += levelCoef * (levelTarget - level);
       bufL[i] = dcL.nextFrame(bufL[i] * level, dcCoeffs);
       bufR[i] = dcR.nextFrame(bufR[i] * level, dcCoeffs);
     }
-    analogOut.process(bufL, bufR, need, clampd(p[analog], 0., 100.) / 50., hostSr * double(osFactor));
     for (int i = 0; i < need; ++i)
     {
       bufL[i] = outputStage(bufL[i]);

@@ -11,6 +11,7 @@
 
 #include "PluginProcessor.h"
 #include "dsp/FactoryPresets.h"
+#include "dsp/LineAmp.h"
 
 static float value(SnareProcessor& p, const char* id)
 {
@@ -54,6 +55,25 @@ static Take render(float seconds, Setup setup, Events events)
     t.peak = std::max(t.peak, float(std::max(std::abs(t.L[size_t(i)]), std::abs(t.R[size_t(i)]))));
   }
   return t;
+}
+
+// lag of R behind L (samples) that best lines the two up, 0 .. maxLag
+template <class V>
+static int bestLag(const V& L, const V& R, int maxLag)
+{
+  int best = 0;
+  double bestC = -1e300;
+  for (int k = 0; k <= maxLag; ++k)
+  {
+    double c = 0.0;
+    for (size_t i = 0; i + size_t(k) < L.size(); ++i) c += double(L[i]) * double(R[i + size_t(k)]);
+    if (c > bestC)
+    {
+      bestC = c;
+      best = k;
+    }
+  }
+  return best;
 }
 
 int main()
@@ -310,6 +330,18 @@ int main()
     for (size_t i = 0; i < ce.L.size(); ++i) dc += std::abs(double(ce.L[i]) - ce.R[i]);
     check(dl > 0.1 * dr && dc == 0.0 && sp.peak <= 1.f, "hit spread: hits move in the stereo field (centre = mono)");
 
+    // Haas (MDM1 strip): the right side lags by the delay above the crossover
+    const Take hz = render(0.2f,
+                           [](snr::Engine& e) {
+                             e.setParam(snr::haasMix, 100.f);
+                             e.setParam(snr::haasDelay, 100.f * std::log(10.f) / std::log(40.f)); // 10 ms
+                             e.setParam(snr::haasFreq, 0.f);                                     // 80 Hz
+                           },
+                           hitAt(0.f));
+    const int lag = bestLag(hz.L, hz.R, 960);
+    std::printf("      Haas 100 %%, 10 ms, 80 Hz: R lags by %.2f ms\n", double(lag) / 48.);
+    check(std::abs(lag - 480) <= 12 && hz.finite && hz.peak <= 1.f, "Haas: the right side is delayed");
+
     // mod wheel -> muffle shortens the drum
     const Take wh = render(0.8f, [](snr::Engine&) {}, [](snr::Engine& e, int pos) {
       if (pos == 0)
@@ -369,6 +401,43 @@ int main()
     check(end(gated) < end(off), "noise gate: chops the driven tail before the clean one ends");
     const float ratio = quiet.peak / hard.peak;
     check(ratio > 0.2f && ratio < 0.3f, "level after the distortion: a volume (-12 dB at half travel), not a drive");
+  }
+
+  // analog character: the line amplifier of the voice (LineAmp.h)
+  {
+    const Take silent = render(1.f, [](snr::Engine& e) { e.setParam(snr::analog, 100.f); }, [](snr::Engine&, int) {});
+    check(silent.finite && silent.peak == 0.f, "line amplifier: silence stays silence (no drift of the operating point)");
+    auto take = [](float an) {
+      return render(1.f, [an](snr::Engine& e) { e.setParam(snr::analog, an); },
+                    [](snr::Engine& e, int pos) {
+                      if (pos == 0) e.noteOn(60, 1.f);
+                    });
+    };
+    const Take ideal = take(0.f), worn = take(100.f);
+    const float db = 20.f * std::log10(worn.rms(0.f, 1.f) / ideal.rms(0.f, 1.f));
+    std::printf("      worn (100) vs ideal: %+.2f dB\n", double(db));
+    check(worn.finite && worn.peak <= 1.f && std::abs(db) < 1.5f, "Analog Character 100: finite, <= 0 dBFS, same level within 1.5 dB");
+    // memory: saturation moves the bias of the input capacitor, which comes
+    // back through Rb Cin (47 ms)
+    snr::LineAmp amp;
+    amp.setRate(192000);
+    std::vector<snr::real> a(16);
+    double shifted = 0;
+    const int blocks = 12 * 3000, last = 240;
+    for (int k = 0; k < blocks; ++k)
+    {
+      for (int i = 0; i < 16; ++i) a[size_t(i)] = 1.6 * std::sin(6.283185307 * 50 * (k * 16 + i) / 192000.0);
+      amp.process(a.data(), 16, 2);
+      if (k >= blocks - last) shifted += amp.bias(0) / last;
+    }
+    for (int k = 0; k < 12 * 3000; ++k)
+    {
+      std::fill(a.begin(), a.end(), 0.0);
+      amp.process(a.data(), 16, 2);
+    }
+    std::printf("      bias after 200 ms at 50 Hz / 1.6: %+.3f V, 200 ms later %+.4f V\n", shifted, amp.bias(0));
+    check(shifted > 0.05 && std::abs(amp.bias(0)) < 0.03 * shifted,
+          "line amplifier: saturation shifts the bias, which recovers (memory)");
   }
 
   std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");

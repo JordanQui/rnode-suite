@@ -142,7 +142,6 @@ private:
   StereoDelay delay;
   FdnReverb reverb;
   DcBlocker dcL, dcR;
-  ac::AnalogOutput analogOut; // analog character: output stage
   double volSm = 0.;
   int scopeDecim = 0, publishCount = 0;
 };

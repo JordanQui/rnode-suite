@@ -9,6 +9,8 @@
 #include <array>
 #include <atomic>
 
+#include "Haas.h"
+#include "LineAmp.h"
 #include "MLDSPFilters.h"
 #include "Oversampling.h"
 #include "Params.h"
@@ -97,7 +99,7 @@ private:
   long long stamp = 0;
   Rng rng;
   int lastNote = 60;
-  bool held[128]{}, sustain = false;
+  bool held[128]{}; // no sustain pedal: AT > VCA holds the sound
   double bend = 0., wheel = 0., pressure = 0.;
   std::array<double, 128> tuningTable{};
 
@@ -111,7 +113,8 @@ private:
   double level = 0., levelCoef = 1.;
   bool levelInit = false;
   ml::DCBlocker<double> dcL, dcR;
-  ac::AnalogOutput analogOut; // output op-amps (analog character of evoPlugin)
+  LineAmp lineAmp; // line output amplifier of the track (analog character)
+  Haas haas;       // the Haas of the MDM1 channel strip
   ml::DCBlocker<double>::Coeffs dcCoeffs{0.999};
   int scopeDecim = 0;
 };

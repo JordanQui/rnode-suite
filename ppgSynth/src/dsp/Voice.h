@@ -106,6 +106,7 @@ private:
   double tolCut = 1., tolLvl = 1., tolPitch = 0.;
   ac::Tolerances acTol; // analog character of this voice card
   ac::AsymStage acMix, acVca;
+  double mixCap = 0.; // charge of the coupling capacitor in front of the SSM 2044 (see render)
   double lastEnv = 0., lastRes = 0., lastDrive = 0., lastGA = 0., lastGB = 0.;
   double panL = 1., panR = 1.;
   bool started = false;

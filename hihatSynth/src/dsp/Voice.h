@@ -48,6 +48,10 @@ public:
   // strike: velocity 0..1, amp the MDM1 amp (0.8 x velocity curve), pan -1..1
   void start(const SharedParams& sp, int note, double velocity, double amp, double pan, const double* tol,
              const double* duty, double analog, double pressure, long long stamp, uint64_t seed);
+  // a new hit on this voice's engine object (Crucible: one plate); false if
+  // the engine takes one voice per hit
+  bool restrike(const SharedParams& sp, int note, double velocity, double amp, double pressure, long long stamp,
+                bool choke);
   void release() { gate = false; }
   void stop() { on = false; }
   void setPressure(double p) { pressure = p; }
@@ -75,7 +79,11 @@ private:
 
   VoiceCore core;
   std::array<std::unique_ptr<ModelBase>, kNumEngines> models;
-  DistortionGate dist;
+  Rate normalRate;
+  double outputRate = 48000.;
+  bool stereo = false, legacyFilter = true;
+  double rightBuffer[kBlock]{};
+  DistortionGate dist, rightDist;
   HitParams hp;
   bool on = false, gate = false, frozen = false;
   int key = 60, eng = 0;

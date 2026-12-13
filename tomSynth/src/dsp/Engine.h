@@ -11,6 +11,7 @@
 #include <atomic>
 #include <vector>
 
+#include "LineAmp.h"
 #include "MLDSPFilters.h"
 #include "Oversampling.h"
 #include "Params.h"
@@ -107,7 +108,7 @@ private:
   Real level = 0., levelCoef = 1.; // OUTPUT fader, RC smoothed
   bool levelInit = false;
   ml::DCBlocker<Real> dc[2];
-  ac::AnalogOutput analogOut; // output op-amps (Analog Character)
+  LineAmp lineAmp; // line output amplifier of the track (Analog Character)
   ml::DCBlocker<Real>::Coeffs dcCoeffs{0.999};
   int scopeDecim = 0;
   // hit recorder

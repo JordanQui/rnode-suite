@@ -1,0 +1,11 @@
+* testbench: filter operating point, inputs at 0 V through a 2k7 pin
+.include ../circuits/filter.cir
+Vin pb24i 0 0
+Rpin pb24i pb24 {rpin}
+Vc pb30i 0 0
+Rpinc pb30i pb30 {rpin}
+.control
+op
+print v(top) v(l1) v(r1) v(l5) v(r5) v(nb22) v(nb25) v(tail) v(e20) v(nb20) v(c27) v(c28) v(e27) v(e29) v(e30) v(c30) v(out) v(ng26)
+.endc
+.end

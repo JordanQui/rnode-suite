@@ -231,13 +231,10 @@ void MetaEditor::buildHeader()
   auto* analog = make<Section>(content, "ANALOG");
   auto* drift = make<metaui::Knob>(*analog, ui, meta::drift, "DRIFT");
   auto* cvn = make<metaui::Knob>(*analog, ui, cvNoise, "CV NOISE");
-  auto* chr = make<metaui::Knob>(*analog, ui, meta::analog, "ANALOG");
-  analog->layout = [drift, cvn, chr](Section& s) {
+  analog->layout = [drift, cvn](Section& s) {
     auto r = s.inner();
-    const int w = r.getWidth() / 3;
-    drift->setBounds(r.removeFromLeft(w));
-    cvn->setBounds(r.removeFromLeft(w));
-    chr->setBounds(r);
+    drift->setBounds(r.removeFromLeft(r.getWidth() / 2));
+    cvn->setBounds(r);
   };
   analog->setBounds(kCheek + 734, 6, 130, 92);
 

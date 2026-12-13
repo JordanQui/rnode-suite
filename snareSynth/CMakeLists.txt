@@ -110,3 +110,9 @@ target_compile_definitions(snr_hosttest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUG
     JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0)
 target_link_libraries(snr_hosttest PRIVATE juce::juce_audio_processors juce::juce_audio_utils
     juce::juce_recommended_config_flags)
+
+# Analog warmth bench: CPU per factory sound (average / worst block),
+# checksums for bit-exact comparisons, raw renders for A/B measurements
+add_executable(snr_warmbench tools/warmbench.cpp ${SNARE_DSP})
+target_include_directories(snr_warmbench PRIVATE src)
+target_link_libraries(snr_warmbench PRIVATE mutable)

@@ -124,3 +124,9 @@ target_include_directories(tom_selftest PRIVATE src)
 target_compile_definitions(tom_selftest PRIVATE JucePlugin_Name="TomSynth" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_link_libraries(tom_selftest PRIVATE mutable madronadsp juce::juce_audio_utils juce::juce_dsp
     juce::juce_recommended_config_flags)
+
+# Analog warmth bench: CPU per factory sound (average / worst block),
+# checksums for bit-exact comparisons, raw renders for A/B measurements
+add_executable(tom_warmbench tools/warmbench.cpp ${KICK_DSP})
+target_include_directories(tom_warmbench PRIVATE src)
+target_link_libraries(tom_warmbench PRIVATE mutable madronadsp)

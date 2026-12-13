@@ -35,7 +35,9 @@ public:
   bool isMidiEffect() const override { return false; }
   double getTailLengthSeconds() const override { return 12.0; }
 
-  static constexpr int kHostPrograms = 128;
+  // more than the factory list (144) + room for user presets: a program past the
+  // count is clamped by the host and echoed back as another preset
+  static constexpr int kHostPrograms = 1024;
   int getNumPrograms() override { return kHostPrograms; }
   int getCurrentProgram() override { return currentProgram.load(); }
   void setCurrentProgram(int index) override;

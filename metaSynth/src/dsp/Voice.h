@@ -92,6 +92,7 @@ private:
     float tol = 1.f; // component tolerance of the filter
     ac::VcoJitter jitter[5];
     ac::AsymStage mixer, vca;
+    float mixCap = 0.f; // charge of the coupling capacitor in front of the filter
     bool active = false;
   };
 

@@ -1,9 +1,8 @@
 // Component models of the DSI Evolver signal path.
 //
-//  analog : Osc1/Osc2 (Plaits VariableShapeOscillator, band-limited, hard sync)
-//           lowpass   (OTA cascade 2/4 pole, tanh stages, zero delay feedback
-//                      + Newton solver, 2x oversampled on top of the engine)
-//           VCA       (instant, clicky attack as heard on the recordings)
+//  analog : the CEM3397 voice chips (Evolver waves, lowpass) are in Cem3397.h;
+//           here the extra MI waves of Osc1/Osc2 (Plaits, band-limited, sync),
+//           mixer drive, VCA (instant, clicky attack as heard on the recordings)
 //  digital: Osc3/Osc4 (Prophet-VS style 8-bit single cycles, no interpolation)
 //           tuned feedback, highpass (madronalib SVFs), distortion + noise gate,
 //           3-tap 16-bit delay, output hack.
@@ -637,28 +636,7 @@ struct DacUpsampler
 };
 
 // ---------------------------------------------------------------------------
-// Analog lowpass: four OTA integrators with tanh non-linearities
-// (Huovilainen model), global resonance loop taken from stage 4 (4-pole) or
-// stage 2 (2-pole). Only the 4-pole mode self-oscillates, as on the Evolver.
-//
-//   z      = 1.2 (x (1 + k) - k y_last)    input stage + resonance loop
-//   dy0/dt = wc (tanh z      - tanh y0)
-//   dyi/dt = wc (tanh y(i-1) - tanh yi)
-//   out    = y_last / 1.2
-//
-// Analog character (setCharacter, off by default): each stage's tanh gets
-// a small offset, tanh(v + b) - tanh(b), like mismatched transistor pairs
-// (asymmetric curve -> even harmonics, no DC at rest), each integrator its
-// own cutoff tolerance, and thermal noise is injected at every stage input
-// (the resonance and the self-oscillation never ring perfectly clean).
-//
-// Solved like a circuit simulator, with no unit delay anywhere in the loop
-// ("zero delay feedback"): trapezoidal integration with the bilinear cutoff
-// prewarped, and the implicit non-linear equations of the whole loop solved
-// by Newton iterations at every sample, in double precision, with an
-// accurate tanh. Cutoff, resonance and self-oscillation pitch are those of
-// the continuous circuit at any sample rate, up to the top of the range.
-
+// Numerical helpers of the analog filter solver (Cem3397.h).
 // tanh, rational approximation (13/6), |error| < 3e-7, smooth and monotone
 inline double accurateTanh(double x)
 {
@@ -686,210 +664,6 @@ inline double prewarpTan(double w)
   const double w2 = w * w;
   return w * (135135.0 - w2 * (17325.0 - w2 * (378.0 - w2))) / (135135.0 - w2 * (62370.0 - w2 * (3150.0 - 28.0 * w2)));
 }
-
-// The solver, for L filters at once (L = 2: the left and right filters of a
-// voice are solved together, the CPU computes both channels in parallel).
-template <int L>
-struct LadderZdf
-{
-  static constexpr int kMaxIterations = 8;
-  // Newton converges quadratically: stopping once a correction is below
-  // 1e-4 leaves the output within float precision of the exact solution
-  // (measured: < -138 dB from a 1e-12 solve, driven and self-oscillating)
-  static constexpr double kTolerance = 1e-4;
-
-  double s[4][L]{};     // trapezoidal integrator states
-  double y[4][L]{};     // stage outputs of the last sample
-  double yPrev[4][L]{}; // ... and of the sample before (Newton predictor)
-  double z[L]{}, zPrev[L]{}, lastX[L]{};
-  int lastStages = 4;
-  long long iterationCount = 0, sampleCount = 0; // statistics (tests)
-
-  // analog character (see above). bias/tb: stage offsets and tanh(offset),
-  // index 0 = input stage, 1..4 = the four integrators.
-  double bias[5][L]{}, tb[5][L]{};
-  double gScale[4][L] = {};
-  double noiseAmp = 0.0;
-  uint32_t nseed = 0x2545F491u;
-  bool gScaled = false;
-
-  LadderZdf()
-  {
-    for (auto& r : gScale)
-      for (auto& v : r) v = 1.0;
-  }
-
-  // b: offsets (5 per lane), gs: integrator cutoff factors (4 per lane),
-  // noise: rms of the thermal noise at each stage input at a 96 kHz rate
-  void setCharacter(const double (&b)[5][L], const double (&gs)[4][L], double noise)
-  {
-    gScaled = false;
-    for (int i = 0; i < 5; ++i)
-      for (int c = 0; c < L; ++c)
-      {
-        bias[i][c] = b[i][c];
-        tb[i][c] = accurateTanh(b[i][c]);
-      }
-    for (int i = 0; i < 4; ++i)
-      for (int c = 0; c < L; ++c)
-      {
-        gScale[i][c] = gs[i][c];
-        gScaled = gScaled || gs[i][c] != 1.0;
-      }
-    noiseAmp = noise;
-  }
-
-  double white()
-  {
-    nseed = nseed * 1664525u + 1013904223u;
-    return double(int32_t(nseed)) * 4.656612873077393e-10;
-  }
-
-  void resetLane(int c, double charge)
-  {
-    for (int i = 0; i < 4; ++i) s[i][c] = y[i][c] = yPrev[i][c] = 0.0;
-    z[c] = zPrev[c] = lastX[c] = 0.0;
-    // the real filter never starts from perfect silence: a small charge lets
-    // a self-oscillating patch ring right away
-    s[3][c] = y[3][c] = yPrev[3][c] = charge;
-  }
-  void reset(double charge = 0.3)
-  {
-    for (int c = 0; c < L; ++c) resetLane(c, charge);
-  }
-
-  // x, cutoffHz, k (loop gain): L values each -> out: L values.
-  // ovs = internal oversampling on top of the engine rate sr.
-  void process(const float* x, const float* cutoffHz, const float* k, bool fourPole, float sr, int ovs, float* out)
-  {
-    const int n = fourPole ? 4 : 2;
-    if (n != lastStages)
-    {
-      // the stages that join the loop start from where they are
-      lastStages = n;
-      for (int i = 0; i < 4; ++i)
-        for (int c = 0; c < L; ++c) yPrev[i][c] = y[i][c];
-      for (int c = 0; c < L; ++c) zPrev[c] = z[c];
-    }
-    double g[L], kk[L], k1[L], acc[L];
-    const double wScale = 3.14159265358979323846 / (double(sr) * double(ovs));
-    for (int c = 0; c < L; ++c)
-    {
-      // limit relative to the rate the filter runs at (sr x ovs)
-      const double fc = double(clampf(cutoffHz[c], 5.f, 0.45f * sr * float(ovs)));
-      g[c] = prewarpTan(fc * wScale);
-      kk[c] = 1.2 * double(k[c]);
-      k1[c] = 1.2 * (1.0 + double(k[c]));
-      acc[c] = 0.0;
-    }
-    // white noise of constant density whatever the rate the filter runs at
-    const double nAmp = noiseAmp * std::sqrt(double(sr) * double(ovs) / 96000.0) * 1.7320508;
-    for (int os = 0; os < ovs; ++os)
-    {
-      double xin[L], zz[L], yy[4][L], nz[4][L];
-      const double frac = double(os + 1) / double(ovs);
-      for (int i = 0; i < n; ++i)
-        for (int c = 0; c < L; ++c) nz[i][c] = nAmp != 0.0 ? nAmp * white() : 0.0;
-      for (int c = 0; c < L; ++c)
-      {
-        xin[c] = k1[c] * (lastX[c] + (double(x[c]) - lastX[c]) * frac);
-        // Newton starting point: linear prediction from the last two samples
-        zz[c] = 2.0 * z[c] - zPrev[c];
-        for (int i = 0; i < n; ++i) yy[i][c] = 2.0 * y[i][c] - yPrev[i][c];
-      }
-      for (int it = 0; it < kMaxIterations; ++it)
-      {
-        // tangent of every non-linearity at the current estimate,
-        // tanh(v) ~ cv + dv v: the loop becomes linear, solved exactly.
-        // Each stage output is y_i = P_i + Q_i z (y_-1 = z).
-        double P[4][L], Q[4][L], cPrev[L], dPrev[L], pPrev[L], qPrev[L];
-        for (int c = 0; c < L; ++c)
-        {
-          const double t = accurateTanh(zz[c] + bias[0][c]);
-          dPrev[c] = 1.0 - t * t;
-          cPrev[c] = t - tb[0][c] - dPrev[c] * zz[c];
-          pPrev[c] = 0.0;
-          qPrev[c] = 1.0;
-        }
-        for (int i = 0; i < n; ++i)
-          for (int c = 0; c < L; ++c)
-          {
-            const double t = accurateTanh(yy[i][c] + bias[i + 1][c]);
-            const double d = 1.0 - t * t, cv = t - tb[i + 1][c] - d * yy[i][c];
-            const double gi = gScaled ? g[c] * gScale[i][c] : g[c];
-            const double den = 1.0 / (1.0 + gi * d);
-            P[i][c] = (s[i][c] + gi * (cPrev[c] + nz[i][c] + dPrev[c] * pPrev[c] - cv)) * den;
-            Q[i][c] = gi * dPrev[c] * qPrev[c] * den;
-            pPrev[c] = P[i][c];
-            qPrev[c] = Q[i][c];
-            cPrev[c] = cv;
-            dPrev[c] = d;
-          }
-        double err = 0.0;
-        for (int c = 0; c < L; ++c)
-        {
-          const double zNew = (xin[c] - kk[c] * P[n - 1][c]) / (1.0 + kk[c] * Q[n - 1][c]);
-          double e = std::abs(zNew - zz[c]);
-          zz[c] = zNew;
-          for (int i = 0; i < n; ++i)
-          {
-            const double v = P[i][c] + Q[i][c] * zNew;
-            e += std::abs(v - yy[i][c]);
-            yy[i][c] = v;
-          }
-          err = std::max(err, e);
-        }
-        ++iterationCount;
-        if (err < kTolerance) break;
-      }
-      for (int c = 0; c < L; ++c)
-      {
-        if (!std::isfinite(zz[c])) // never expected: that filter restarts from rest
-        {
-          resetLane(c, 0.0);
-          continue;
-        }
-        for (int i = 0; i < n; ++i)
-        {
-          s[i][c] = 2.0 * yy[i][c] - s[i][c];
-          yPrev[i][c] = y[i][c];
-          y[i][c] = yy[i][c];
-        }
-        zPrev[c] = z[c];
-        z[c] = zz[c];
-        acc[c] += yy[n - 1][c];
-      }
-      ++sampleCount;
-    }
-    for (int c = 0; c < L; ++c)
-    {
-      lastX[c] = double(x[c]);
-      out[c] = float(acc[c] / (double(ovs) * 1.2));
-    }
-  }
-};
-
-// One filter (tests, measurements)
-struct EvoLowpass
-{
-  LadderZdf<1> f;
-
-  void reset(double charge = 0.3) { f.reset(charge); }
-
-  // resonance 0..1 -> loop gain (only the 4-pole mode self-oscillates)
-  static float loopGain(float res, bool fourPole) { return fourPole ? 4.25f * std::pow(res, 1.2f) : 1.75f * res; }
-
-  float process(float x, float cutoffHz, float res, bool fourPole, float sr)
-  {
-    return processK(x, cutoffHz, loopGain(res, fourPole), fourPole, sr, 1);
-  }
-  float processK(float x, float cutoffHz, float k, bool fourPole, float sr, int ovs)
-  {
-    float out;
-    f.process(&x, &cutoffHz, &k, fourPole, sr, ovs, &out);
-    return out;
-  }
-};
 
 // ---------------------------------------------------------------------------
 // Tuned feedback: a delay line tuned in semitones (C0..C4) feeding the
@@ -920,9 +694,11 @@ struct TunedFeedback
     buf[size_t(w)] = x;
     if (++w >= int(buf.size())) w = 0;
   }
-  float read(float hz) const
+  // lag: delay (samples) the rest of the loop adds at hz (filter phase), taken
+  // off the line so that the loop resonates at hz
+  float read(float hz, float lag = 0.f) const
   {
-    const float d = clampf(sr / std::max(hz, 1.f), 1.f, float(buf.size() - 2));
+    const float d = clampf(sr / std::max(hz, 1.f) - lag, 1.f, float(buf.size() - 2));
     float rp = float(w) - d;
     while (rp < 0.f) rp += float(buf.size());
     const int i0 = int(rp);

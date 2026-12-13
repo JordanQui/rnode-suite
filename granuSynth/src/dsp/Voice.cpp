@@ -47,6 +47,7 @@ void Voice::reset()
     upShort[c].reset();
     clip[c].reset();
     ota[c].reset();
+    mixCap[c] = 0.0;
     svf[c].reset();
   }
   cvCut.reset(0.0);
@@ -411,6 +412,15 @@ void Voice::render(const VoiceCtx& c, double* mixL, double* mixR)
     acVca[ch].setVca(an, acTol.bias[2 + ch]);
   }
   const double vcaGain = acTol.gainFactor(an);
+  // Coupling capacitors in front of the filter inputs (hypothesis: 1 uF into
+  // the ~47 k input network, 3.4 Hz). The mixer stage is slightly asymmetric
+  // (and the drive clips), so a loud or driven voice carries a DC part that
+  // follows its level; the capacitor charges to it and the filter's
+  // transconductors work around a shifted operating point, which comes back
+  // with the 47 ms of the RC: level-dependent bias memory. Analog 0: none.
+  const bool capOn = an > 0.0;
+  const double capW = 1.0 - std::exp(-kTwoPi * 3.39 / sr);
+  if (!capOn) mixCap[0] = mixCap[1] = 0.0;
 
   const double inv = 1.0 / double(m);
   for (int i = 0; i < m; ++i)
@@ -426,6 +436,11 @@ void Voice::render(const VoiceCtx& c, double* mixL, double* mixR)
       {
         const double wet = lastDrive + (driveWet - lastDrive) * t;
         x[ch] += wet * (0.8 * clip[ch].process(x[ch] * driveGain) - x[ch]);
+      }
+      if (capOn)
+      {
+        x[ch] -= mixCap[ch];
+        mixCap[ch] += capW * x[ch];
       }
       const double hz = std::exp2(cv + (ch == 0 ? logTol0 : logTol1));
       if (type <= kLp12) x[ch] = ota[ch].process(x[ch], hz, k0 + (k1 - k0) * t, fourPole, sr, filterOvs);

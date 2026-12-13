@@ -1,5 +1,7 @@
 #include "HatModels.h"
 
+#include <vector>
+
 #include "MiModels.h"
 
 namespace hht
@@ -158,6 +160,63 @@ struct NoiseHat
     const double s = lp.process(hp.process(c.white()));
     const double b = body.next(p.hz * 0.5 * c.tol[0], c.duty[0], c.r.inv) * p.s[5] * 0.5;
     return c.hatFilter((s + b) * env * p.amp * 3., p);
+  }
+};
+
+// A three-channel hat. Keep the sources running when muted so changing a
+// mixer level never changes the random sequence of another channel.
+struct DustHat
+{
+  PulseBank<6> metal;
+  ScBpf metalBand, modBand;
+  static constexpr int delaySize = 2048;
+  std::array<double, delaySize> delay{};
+  int write = 0, available = 0;
+  double probability = 0., modGain = 1., delayCentre = 1., delayDepth = 0.;
+
+  void prepare(const Rate&) {}
+  EnvSpec env(const HitParams& p) const { return EnvSpec::adsr(0.0004, p.s[7], 0., p.s[8], 1., -5.); }
+  double life(const HitParams& p) const { return 1. + p.s[7] + p.s[8]; }
+
+  void strike(VoiceCore&, const HitParams&)
+  {
+    metal.reset();
+    metalBand.clear();
+    modBand.clear();
+    write = available = 0;
+  }
+
+  void block(VoiceCore& c, const HitParams& p)
+  {
+    metalBand.set(std::min(5.5*p.hz, c.r.nyq), 0.9, c.r);
+    probability = std::min(p.s[3]*c.r.inv, 1.);
+    modBand.set(std::min(p.s[5], c.r.nyq), linexp(p.s[6], 0.035, 1.8), c.r);
+    // Keep the RMS modulation depth comparable while sweeping its bandwidth.
+    modGain = std::sqrt(3./modBand.a0);
+    delayCentre = std::min(0.00055*c.r.sr, (delaySize-2)*0.5);
+    delayDepth = std::max(0., delayCentre-1.)*p.s[4];
+  }
+
+  double tick(VoiceCore& c, const HitParams& p)
+  {
+    const double metallic = metalBand.process(metal.sum(p.hz, k808, c))*0.85;
+    const double draw = c.rng.uni();
+    const double dust = draw < probability ? draw/probability*c.r.ref : 0.;
+    const double white = c.white();
+    const double mod = fastTanh(modBand.process(c.rng.bi())*modGain);
+    const double lag = delayCentre + delayDepth*mod;
+    const int whole = int(lag);
+    const double frac = lag-whole;
+    delay[size_t(write)] = white;
+    const double a = whole <= available ? delay[size_t((write-whole) & (delaySize-1))] : 0.;
+    const double b = whole < available ? delay[size_t((write-whole-1) & (delaySize-1))] : 0.;
+    write = (write+1) & (delaySize-1);
+    available = std::min(available+1, delaySize-1);
+    const double wet = a + frac*(b-a);
+    const double mix = 0.72*p.s[4];
+    const double eroded = white + mix*(wet-white);
+    const double signal = p.s[0]*metallic + p.s[1]*dust*2. + p.s[2]*eroded;
+    return c.hatFilter(signal*c.vca(p)*p.amp*1.6, p);
   }
 };
 
@@ -1165,6 +1224,315 @@ struct ModoCrash
 };
 
 // ---------------------------------------------------------------------------
+// Crucible: the curved plate synthesizer of WMD (docs.wmdevices.com/crucible).
+// No samples, no envelope, no VCA: an exciter (the stick) striking a model
+// built from delay lines and digital filters. Here:
+//  - the plate: 16 delay lines at inharmonic lengths (curved plate with a
+//    centre hole, models 1 / 2; a disc without hole, model 3), mixed by an
+//    orthogonal (Hadamard) matrix, each with a dispersion allpass (bending
+//    stiffness), a nonlinear coupling of the low and high lines (DEFORM: the
+//    thinner the plate, the more the energy of a loud hit cascades up into
+//    the crash wash; a rotation, it only moves energy), a loss filter (TONE: frequency dependent damping) and
+//    a loss gain (DECAY: frequency independent damping constant). SIZE scales
+//    the damping per unit of time and the spectrum of the decay.
+//  - the stick: a contact force pulse whose length is the tip (nylon .. wood),
+//    shortened by the velocity; past 3/4 of EXCITE the stick flattens: larger
+//    impact area, more of the plate excited, louder.
+//  - where it strikes: EDGE (high modes) .. MID .. BELL (low modes and the dome).
+//  - model 2: amplitude dependent "ghost transients" (crack edges colliding).
+//  - one plate: a new hit excites the plate already ringing. CHOKE is damping
+//    (a new hit in Choke mode, the key going up with HAND, the pressure with a
+//    negative AT depth), never a VCA.
+struct Crucible
+{
+  static constexpr int N = 16;
+  static constexpr double kAnn[N] = {1.0,  1.371, 1.812, 2.241, 2.703, 3.134, 3.621, 4.052,
+                                     4.573, 5.011, 5.532, 6.023, 6.581, 7.113, 7.692, 8.271};
+  static constexpr double kDisc[N] = {0.617, 0.913, 1.238, 1.562, 1.951, 2.312, 2.741, 3.173,
+                                      3.662, 4.121, 4.671, 5.193, 5.781, 6.362, 7.024, 7.713};
+  static constexpr double kSgnIn[N] = {1, -1, 1, 1, -1, 1, -1, -1, 1, -1, -1, 1, 1, -1, 1, -1};
+  static constexpr double kSgnOut[N] = {1, 1, -1, 1, -1, -1, 1, -1, -1, 1, 1, 1, -1, -1, 1, -1};
+
+  std::vector<float> buf[N];
+  int mask = 0, wr = 0;
+  double len[N]{}, lenTo[N]{}, lenStep[N]{};
+  double gain[N]{}, tone[N]{};
+  double d1x[N]{}, d1y[N]{}, lp[N]{};
+  double tx[N]{}, ty[N]{}; // Thiran allpass interpolators (lossless fractional delay)
+  double wIn[N]{};
+  double dispA = -0.55, nlAmt = 0., nlGain = 8.;
+  int model = 1;
+  // stick
+  double exT = 0., exDur = 0.0002, exAmp = 0., area = 0., exDelay = 0.;
+  bool exOn = false;
+  // dome (bell) and hole
+  ScRingz dome[3];
+  double domeAmt = 0.;
+  double holeC = 0., holeX = 0., holeY = 0.;
+  LeakDc leak;
+  // damping and life
+  double damp = 0., dampTo = 0., chokeLeft = 0., chokeT = 0.06;
+  double level = 0.;
+  int quiet = 0;
+  bool alive = true;
+  int crackLine = 0;
+
+  void prepare(const Rate& r)
+  {
+    leak.prepare(r);
+    // the longest line: 40 Hz, model 3 low ratio, the biggest size
+    const double longest = r.sr / 40. / 0.617 * 1.5 + 8.;
+    int n = 1;
+    while (n < int(longest)) n <<= 1;
+    for (auto& b : buf) b.assign(size_t(n), 0.f);
+    mask = n - 1;
+  }
+  EnvSpec env(const HitParams&) const { return EnvSpec::asr(0.00001, 1., 0.01, 0.); }
+  double t60(const HitParams& p) const
+  {
+    const bool m3 = int(std::lround(p.s[5])) == 3;
+    const double sizeK = m3 ? linexp(p.s[0], 0.3, 3.5) : linexp(p.s[0], 0.5, 2.);
+    return (m3 ? linexp(p.s[1], 0.04, 40.) : linexp(p.s[1], 0.05, 20.)) * sizeK;
+  }
+  double life(const HitParams& p) const { return 2. + 1.6 * t60(p); }
+
+  void clearPlate()
+  {
+    for (auto& b : buf) std::fill(b.begin(), b.end(), 0.f);
+    for (int i = 0; i < N; ++i) d1x[i] = d1y[i] = lp[i] = tx[i] = ty[i] = 0.;
+    for (auto& d : dome) d.clear();
+    holeX = holeY = 0.;
+    leak.clear();
+    level = 0.;
+  }
+  void hit(VoiceCore& c, const HitParams& p, bool choke)
+  {
+    // the stick: tip material and angle from EXCITE, velocity from the key
+    const double vel = clampd(p.amp / 0.8, 0., 1.25);
+    const double ex = p.s[3];
+    const double tip = clampd(ex / 0.75, 0., 1.);
+    area = clampd((ex - 0.7) / 0.3, 0., 1.);
+    exDur = linexp(tip, 0.00005, 0.0007) * (1.25 - 0.5 * std::min(vel, 1.)) * (1. + area * 1.5);
+    exAmp = vel * std::sqrt(0.0002 / exDur) * (1. + area);
+    exT = 0.;
+    exOn = true;
+    // where: edge (high modes) .. mid .. bell (low modes + dome)
+    const double pos = clampd(p.s[6], 0., 1.);
+    const bool hole = model != 3;
+    double norm = 0.;
+    for (int i = 0; i < N; ++i)
+    {
+      const double k = double(i) / double(N - 1);
+      const double edge = 0.25 + 0.75 * k, mid = 0.85 + 0.15 * std::sin(double(i) * 2.3), bell = 1. - 0.85 * k;
+      double w = pos < 0.5 ? linlin(pos * 2., edge, mid) : linlin((pos - 0.5) * 2., mid, bell);
+      if (hole && i < 2) w *= 0.35; // the hole: no axisymmetric breathing mode
+      w = w * (1. - area) + area;   // flat stick: the whole plate
+      wIn[i] = w * kSgnIn[i];
+      norm += w * w;
+    }
+    norm = 1. / std::sqrt(std::max(norm, 1e-9));
+    for (auto& w : wIn) w *= norm;
+    domeAmt = clampd((pos - 0.55) / 0.45, 0., 1.);
+    for (auto& d : dome) d.clear();
+    // choke: the plate is damped first (4 ms), then struck
+    chokeT = clampd(p.s[8], 0.005, 2.);
+    exDelay = 0.;
+    if (choke)
+    {
+      chokeLeft = 0.004 * c.r.sr;
+      exDelay = chokeLeft;
+    }
+    alive = true;
+    quiet = 0;
+  }
+  void strike(VoiceCore& c, const HitParams& p)
+  {
+    model = std::clamp(int(std::lround(p.s[5])), 1, 3);
+    clearPlate();
+    wr = 0;
+    damp = dampTo = 0.;
+    chokeLeft = 0.;
+    first = true;
+    block(c, p);
+    hit(c, p, false);
+  }
+  bool restrike(VoiceCore& c, const HitParams& p, bool choke)
+  {
+    hit(c, p, choke);
+    return true;
+  }
+  bool first = true;
+
+  void block(VoiceCore& c, const HitParams& p)
+  {
+    model = std::clamp(int(std::lround(p.s[5])), 1, 3);
+    const bool m3 = model == 3;
+    const double hz = clampd(p.hz, 40., 4000.);
+    const double sizeK = m3 ? linexp(p.s[0], 0.3, 3.5) : linexp(p.s[0], 0.5, 2.);
+    const double T = t60(p);
+    const double b0 = clampd(linexp(p.s[2], 0.08, 0.00005) * std::sqrt(sizeK), 0., 0.7);
+    // damping rate (1 / T60) added by the choke, the hand (key up) and the pressure
+    const double hand = clampd(p.s[7], 0., 1.);
+    const double press = clampd(p.touch, 0., 1.) * std::max(-p.touchDepth, 0.);
+    double d = 0.;
+    if (!p.gate) d = std::max(d, hand); // the key up is the CHOKE gate (HAND)
+    d = std::max(d, press);
+    dampTo = d;
+    damp += (dampTo - damp) * 0.2;
+    // a choke hit kills the plate in 4 ms, the hand / pressure damp it to -60 dB in CHOKE s
+    const double dampRate = (chokeLeft > 0. ? 1. / 0.004 : 0.) + damp / chokeT;
+    const double L0 = c.r.sr / hz * std::pow(sizeK, 0.25);
+    const double* r = m3 ? kDisc : kAnn;
+    const double spread = 1.;
+    for (int i = 0; i < N; ++i)
+    {
+      const double L = clampd(L0 / std::pow(r[i], spread), 4., double(mask - 4));
+      lenTo[i] = L;
+      if (first) len[i] = L;
+      lenStep[i] = (lenTo[i] - len[i]) / 16.;
+      gain[i] = std::exp(kLog001 * L / c.r.sr * (1. / T + dampRate));
+      tone[i] = clampd(b0 * L / L0, 0., 0.85);
+    }
+    first = false;
+    dispA = m3 ? -0.35 : -0.55;
+    nlAmt = clampd(p.s[4] * (m3 ? 0.75 : 0.55), 0., 0.75);
+    holeC = m3 ? 0. : std::exp(-kTwoPi * hz * 0.6 / c.r.sr);
+    static constexpr double kDome[3] = {1.52, 2.61, 3.93};
+    for (int k = 0; k < 3; ++k) dome[k].set(clampd(hz * kDome[k], 40., 0.45 * c.r.sr), T * 0.8 / (1. + dampRate * T), c.r);
+  }
+
+  static void hadamard(double* x)
+  {
+    for (int h = 1; h < N; h <<= 1)
+      for (int i = 0; i < N; i += h << 1)
+        for (int j = i; j < i + h; ++j)
+        {
+          const double a = x[j], b = x[j + h];
+          x[j] = a + b;
+          x[j + h] = a - b;
+        }
+    for (int i = 0; i < N; ++i) x[i] *= 0.25;
+  }
+  // delay L (>= 1.5): integer part M, then a first order Thiran allpass for
+  // the fraction d in [0.5, 1.5): exact phase delay at low frequencies, no
+  // loss at any frequency (a lossy interpolator would darken every pass)
+  double read(int i, double L)
+  {
+    const int M = int(std::floor(L - 0.5));
+    const double d = L - double(M);
+    const double eta = (1. - d) / (1. + d);
+    const auto& b = buf[i];
+    const double x0 = b[size_t((wr - M) & mask)];
+    const double y = eta * x0 + tx[i] - eta * ty[i];
+    tx[i] = x0;
+    ty[i] = y;
+    return y;
+  }
+
+  double tick(VoiceCore& c, const HitParams& p)
+  {
+    // the stick force
+    double force = 0.;
+    if (exDelay > 0.)
+      exDelay -= 1.;
+    else if (exOn)
+    {
+      const double ph = exT / exDur;
+      if (ph >= 1.)
+        exOn = false;
+      else
+      {
+        const double sn = std::sin(kPi * ph);
+        force = exAmp * sn * sn;
+        if (area > 0.) force += area * exAmp * 0.25 * c.white() * sn; // the flat stick slaps
+      }
+      exT += c.r.inv;
+    }
+    if (chokeLeft > 0.) chokeLeft -= 1.;
+
+    double v[N], u[N];
+    double out = 0.;
+    for (int i = 0; i < N; ++i)
+    {
+      len[i] += lenStep[i];
+      const double x = read(i, len[i]);
+      v[i] = x;
+      out += kSgnOut[i] * x;
+      // bending stiffness: dispersion allpass
+      double y = dispA * x + d1x[i] - dispA * d1y[i];
+      d1x[i] = x;
+      d1y[i] = y;
+      const double z = y;
+      // TONE: frequency dependent loss, DECAY / SIZE / choke: loss gain
+      lp[i] = (1. - tone[i]) * z + tone[i] * lp[i];
+      u[i] = lp[i] * gain[i];
+    }
+    hadamard(u);
+    // DEFORM: a thinner plate couples its modes nonlinearly. Each low line
+    // turns with a high one by an angle that follows the product of the two:
+    // the sum and difference frequencies appear (the energy climbs into the
+    // crash wash), a rotation keeps the energy, nothing is added.
+    if (nlAmt > 0.)
+      for (int i = 0; i < N / 2; ++i)
+      {
+        const int j = N - 1 - i;
+        const double th = nlAmt * std::tanh(nlGain * u[i] * u[j]);
+        const double cs = std::cos(th), sn = std::sin(th);
+        const double a = u[i], b = u[j];
+        u[i] = cs * a - sn * b;
+        u[j] = sn * a + cs * b;
+      }
+    // model 2: ghost transients, a crack whose edges collide when loud
+    double ghost = 0.;
+    if (model == 2)
+    {
+      // two lines meet at the crack: their states are rotated (energy kept),
+      // the sudden change is the transient. Only when loud.
+      crackLine = (crackLine + 7) & (N - 1);
+      const int o = (crackLine + 5) & (N - 1);
+      const double a = std::abs(v[crackLine]);
+      if (a > 0.015 && c.rng.uni() < (a - 0.015) * 4.)
+      {
+        const double th = 0.35 + 0.5 * c.rng.uni(), cs = std::cos(th), sn = std::sin(th);
+        const double ua = u[crackLine], ub = u[o];
+        u[crackLine] = cs * ua - sn * ub;
+        u[o] = sn * ua + cs * ub;
+        ghost = u[crackLine] - ua;
+      }
+    }
+    for (int i = 0; i < N; ++i)
+      buf[i][size_t(wr & mask)] = float(u[i] + force * wIn[i]);
+    wr = (wr + 1) & 0x3fffffff;
+
+    double s = out * 0.25 + ghost * 0.2;
+    if (domeAmt > 0.)
+    {
+      const double dm = (dome[0].process(force) + dome[1].process(force) * 0.7 + dome[2].process(force) * 0.45);
+      s += dm * domeAmt * 0.06;
+    }
+    if (holeC > 0.)
+    {
+      // the hole: one-pole highpass at 0.6 x the pitch
+      const double y = s - holeX + holeC * holeY;
+      holeX = s;
+      holeY = y;
+      s = y;
+    }
+    s = leak.process(s) * 6.;
+    // no VCA: the plate rings until it is silent (the gate only ends the voice)
+    level = std::max(std::abs(s), level * 0.9995);
+    if (!exOn && exDelay <= 0. && level < 1e-6)
+      ++quiet;
+    else
+      quiet = 0;
+    if (quiet > int(0.05 * c.r.sr)) alive = false;
+    const double e = c.gate.next(c.gateSpec, alive, 0., 0.);
+    c.env = alive ? 1. : e;
+    return clip2(c.hatFilter(s * e, p), 0.95);
+  }
+};
+
+// ---------------------------------------------------------------------------
 // The wrapper: VCA envelope from the engine settings, filter strike, render loop
 
 template <class T>
@@ -1186,6 +1554,18 @@ public:
     m.block(c, p);
     for (int i = 0; i < n; ++i) out[i] = m.tick(c, p);
   }
+  bool restrike(VoiceCore& c, const HitParams& p, bool choke) override
+  {
+    if constexpr (requires { m.restrike(c, p, choke); })
+    {
+      c.gateSpec = m.env(p);
+      c.gate.start(c.gateSpec, p.touchTime, c.r.sr);
+      c.filter.strike(p, c.r);
+      return m.restrike(c, p, choke);
+    }
+    else
+      return false;
+  }
   double life(const HitParams& p) const override { return m.life(p); }
   EnvSpec envelope(const HitParams& p) const override { return m.env(p); }
 
@@ -1199,6 +1579,8 @@ std::unique_ptr<ModelBase> makeModel(int e)
 {
   switch (e)
   {
+    case kDustHat: return std::make_unique<Model<DustHat>>();
+    case kAdditiveRide: return makeAdditiveRide();
     case 0: return std::make_unique<Model<SquareHat<-6>>>();
     case 1: return std::make_unique<Model<NoiseHat>>();
     case 2: return std::make_unique<Model<PlaitsHatModel>>();
@@ -1226,7 +1608,8 @@ std::unique_ptr<ModelBase> makeModel(int e)
     case 24: return std::make_unique<Model<CrashRise>>();
     case 25: return std::make_unique<Model<ModoHat>>();
     case 26: return std::make_unique<Model<ModoRide>>();
-    default: return std::make_unique<Model<ModoCrash>>();
+    case 27: return std::make_unique<Model<ModoCrash>>();
+    default: return std::make_unique<Model<Crucible>>();
   }
 }
 

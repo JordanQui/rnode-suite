@@ -1,0 +1,83 @@
+* EMS Synthi AKS - Ring modulator (double balanced modulator), board B
+* Transcribed from the service manual p.51 (Synthi A values); lines traced on the clean
+* drawing VCS3/1552/CCT6 (p.72). On the Synthi A the outer bases of the quad (pins 3 and 7)
+* are tied together (not visible on the VCS3 drawing).
+*
+* Input A (column E) -> Q32 follower -> C42 / R108 -> inner bases of the quad (pin 5).
+* Input B (column F) -> Q33 follower -> C44 / R112 -> Q34 base (lower pair Q34 / Q35).
+* Quad IC4 TAB101: collectors 1/3 -> pin 2 (R113 47k), 2/4 -> pin 6 (R114 33k).
+* Output single-ended from pin 2 -> Q37 PNP (R127 220R, R128 1k2) -> C45 16u -> VR6.
+* Nulling trims: PR8 (B into the quad bases via R111 / C43), PR9 (A into the lower pair via
+* R106 / C41), PR10 (lower pair emitter balance), PR11 (quad bias balance).
+* TAB101 transistors and 2C746 modelled with the 2N5172 card (docs/03).
+
+.include ../models/ems_models.lib
+.param pr8=0.5 pr9=0.5 pr10=0.5 pr11=0.5
+
+VCC vcc 0 12
+VEE vee 0 -9
+
+* ---- input buffers ----
+R103 pa 0 10k
+Q32 c32 pa ea Q2N5172
+R104 vcc c32 470
+R105 ea vee 6.8k
+R107 pb 0 10k
+Q33 c33 pb eb Q2N5172
+R109 vcc c33 470
+R110 eb vee 6.8k
+
+* ---- quad bias network: V = 12 * R124 / (R121 + R124) ----
+R121 vcc nv 2.2k
+R124 nv 0 220
+R122 nv p37 470
+R123 nv p5 470
+C42 ea n108 2.5u
+R108 n108 p5 6.8k
+* PR8 100k between p37 and p5, wiper fed by input B (carrier null)
+Rpr8a p37 w8 {100k*pr8+1}
+Rpr8b w8 p5 {100k*(1-pr8)+1}
+C43 eb n111 47n
+R111 n111 w8 220k
+* PR11 100k between p37 and p5, wiper to 0 V
+Rpr11a p37 w11 {100k*pr11+1}
+Rpr11b w11 p5 {100k*(1-pr11)+1}
+Vw11 w11 0 0
+
+* ---- quad (TAB101) ----
+Q1 p2 p37 p4 Q2N5172
+Q2 p6 p5 p4 Q2N5172
+Q3 p2 p5 p8 Q2N5172
+Q4 p6 p37 p8 Q2N5172
+R113 vcc p2 47k
+R114 vcc p6 33k
+
+* ---- lower pair Q34 / Q35 (2C746) and tail ----
+C44 eb n112 2.5u
+R112 n112 b34 6.8k
+R115 b34 0 2.7k
+R116 b35 0 2.7k
+Rpr9a b34 w9 {100k*pr9+1}
+Rpr9b w9 b35 {100k*(1-pr9)+1}
+C41 ea n106 47n
+R106 n106 w9 220k
+Q34 p4 b34 e34 Q2N5172
+Q35 p8 b35 e35 Q2N5172
+R117 e34 nl 1k
+R118 e35 nr 1k
+Rpr10a nl w10 {1k*pr10+0.1}
+Rpr10b w10 nr {1k*(1-pr10)+0.1}
+* R119 is across PR10 (its return line crosses the Q36 emitter lead without a junction dot)
+R119 nl nr 220
+Q36 w10 b36 e36 Q2N5172
+R120 e36 vee 10k
+R125 vcc b36 27k
+R126 b36 n24 1.8k
+D24 n24 vee D1N4148
+
+* ---- output ----
+Q37 c37 p2 e37 QBC560B
+R127 vcc e37 220
+R128 c37 vee 1.2k
+C45 c37 out 16u
+Rvr6 out 0 5k

@@ -37,7 +37,7 @@ private:
 class TubeView : public juce::Component
 {
 public:
-  TubeView(UiContext& u, int voice, juce::String type) : ui(u), voice(voice), type(std::move(type))
+  TubeView(UiContext& u, int v, juce::String tubeType) : ui(u), voice(v), type(std::move(tubeType))
   {
     setInterceptsMouseClicks(false, false);
   }

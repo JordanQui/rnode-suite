@@ -445,17 +445,12 @@ void SnareEditor::buildPanel()
     d->setTooltip("The Evolver's distortion (evoPlugin): tanh up to +40 dB, anti-aliased, with its fast noise gate that "
                   "chops the tails. After the VCA, before the level. 0 = off, 1 = gate only");
     f->setTooltip("Output level (after the distortion: a volume, not a drive)");
-    auto* an = knob(*out, analog, "Analog");
-    an->setTooltip("Analog character (evoPlugin): VCO jitter, OTA VCA, A/D front end of the distortion, output "
-                   "stage colour. 50 = nominal, 0 = ideal, 100 = worn (default)");
-    out->layout = [d, an, dg, f, mt](Section& s) {
+    out->layout = [d, dg, f, mt](Section& s) {
       auto r = s.inner();
       mt->setBounds(r.removeFromRight(14).reduced(0, 16));
       f->setBounds(r.removeFromRight(62));
       r.removeFromRight(2);
-      auto top = r.removeFromTop(96);
-      d->setBounds(top.removeFromLeft(top.getWidth() / 2));
-      an->setBounds(top);
+      d->setBounds(r.removeFromTop(96));
       r.removeFromTop(6);
       dg->setBounds(r.withSizeKeepingCentre(r.getWidth(), std::min(r.getHeight(), r.getWidth() + 18)));
     };
@@ -533,7 +528,24 @@ void SnareEditor::buildPanel()
       os->setBounds(b.reduced(4, 18));
     };
   }
-  row(kRow2Y, kRow2H, {{pg, 3.2f}, {eg, 2.5f}, {pf, 4.6f}, {in, 2.6f}});
+  // the MDM1 mixer channel strip: the real Haas (as in kickSynth)
+  auto* hs = section(P, "STRIP  -  HAAS");
+  {
+    auto* hxMix = knob(*hs, haasMix, "Haas");
+    auto* hxDelay = knob(*hs, haasDelay, "Delay");
+    auto* hxFreq = knob(*hs, haasFreq, "X-Freq");
+    tip(hxMix, "Real Haas effect: above the crossover the right side is delayed (equal power with the dry sound). "
+            "0 = off");
+    tip(hxDelay, "Haas delay of the right side");
+    tip(hxFreq, "Haas crossover: the lows below stay in place");
+    hs->layout = [hxMix, hxDelay, hxFreq](Section& s) {
+      auto r = s.inner();
+      const int h = r.getHeight() / 2;
+      across(r.removeFromTop(h).withSizeKeepingCentre(r.getWidth() / 2, h), {hxMix});
+      across(r, {hxDelay, hxFreq});
+    };
+  }
+  row(kRow2Y, kRow2H, {{pg, 2.9f}, {eg, 2.2f}, {pf, 4.6f}, {in, 2.6f}, {hs, 1.6f}});
 
   for (auto& c : owned)
     if (auto* s = dynamic_cast<Section*>(c.get())) s->resized();

@@ -29,6 +29,7 @@ void Engine::prepare(double sampleRate)
   for (int i = 0; i < kNumPads; ++i) reverbs[size_t(i)].prepare(hostSr, i);
   dcL.prepare(hostSr);
   dcR.prepare(hostSr);
+  lineAmp.setRate(hostSr);
   reset();
 }
 
@@ -38,6 +39,7 @@ void Engine::reset()
   for (auto& r : reverbs) r.reset();
   dcL.reset();
   dcR.reset();
+  lineAmp.reset();
 }
 
 void Engine::setPadSample(int pad, const SampleData* s)
@@ -238,7 +240,9 @@ void Engine::renderChunk(float* outL, float* outR, int n)
                                 revHasIn[pd]);
   }
 
+  // line amplifier of the summed pads (the warming circuit, LineAmp.h), then
   // volume, output stage
+  lineAmp.process(mixL, mixR, n, 2.f);
   // VOLUME 100 = unity: 16 normalised pads keep some room before the soft knee
   const float vol = p[volume] / 100.f;
   const float target = vol * vol;

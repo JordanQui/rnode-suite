@@ -21,9 +21,9 @@ namespace d1k
   X(p##Note, P " Note", 0, 127, note, 1, kNote)
 
 #define D1K_PARAMS(X)                                                                         \
-  D1K_DRUM_PARAMS(X, d1, "Drum 1", 2.07f, 5.9f, 3.f, 3.5f, 7.f, 7.f, 36)                      \
-  D1K_DRUM_PARAMS(X, d2, "Drum 2", 4.06f, 5.3f, 2.f, 4.f, 5.f, 6.f, 45)                       \
-  D1K_DRUM_PARAMS(X, sn, "Snare", 5.1f, 3.7f, 1.5f, 3.f, 3.f, 6.5f, 38)                       \
+  D1K_DRUM_PARAMS(X, d1, "Drum 1", 2.07f, 5.9f, 5.2f, 3.f, 7.5f, 7.f, 36)                      \
+  D1K_DRUM_PARAMS(X, d2, "Drum 2", 4.06f, 5.3f, 3.5f, 3.5f, 5.f, 6.f, 45)                       \
+  D1K_DRUM_PARAMS(X, sn, "Snare", 5.1f, 3.7f, 2.5f, 2.5f, 3.f, 6.5f, 38)                       \
   X(snSnap, "Snare Snap", 0, 10, 5, 0.01f, kFader)                                            \
   X(cyAttack, "Cymbal Attack", 0, 10, 1, 0.01f, kAttack)                                      \
   X(cyDecay, "Cymbal Decay", 0, 10, 4.5f, 0.01f, kCymDecay)                                   \
@@ -103,7 +103,7 @@ inline float cymDecay(float v) { return 0.03f * std::pow(100.f, k01(v)); }
 inline float cymToneHz(float v) { return 200.f * std::pow(30.f, k01(v)); }
 // levels: audio taper pots
 inline float levelGain(float v) { const float x = k01(v); return x * x; }
-// preamp input trimmer: x0.1 .. x4 (x1 at 5)
-inline float driveGain(float v) { return 0.1f * std::pow(40.f, k01(v)) / (0.1f * std::sqrt(40.f)) * 1.f; }
+// preamp input trimmer
+inline float driveGain(float v) { return std::pow(40.f, k01(v) - 0.5f); } // x0.16 .. x6.3, x1 at 5
 
 } // namespace d1k

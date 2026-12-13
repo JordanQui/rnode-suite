@@ -104,6 +104,23 @@ inline Real curveShape(Real pos, Real c)
   if (std::abs(c) < 0.001) return pos;
   return (1. - std::exp(c * pos)) / (1. - std::exp(c));
 }
+// the same with exp(c) computed once per curve (identical values)
+struct CurveCache
+{
+  Real c = 0., denom = 1.;
+  bool valid = false;
+  Real shape(Real pos, Real curve)
+  {
+    if (std::abs(curve) < 0.001) return pos;
+    if (!valid || std::abs(curve - c) > 0.)
+    {
+      c = curve;
+      denom = 1. - std::exp(curve);
+      valid = true;
+    }
+    return (1. - std::exp(curve * pos)) / denom;
+  }
+};
 
 // EnvGen.ar(Env.perc(atk, dec, 1, curve)), started at the hit, not gated.
 // The times are read every block (live), the segment keeps its progress.
@@ -123,7 +140,7 @@ public:
       if (atk <= 0.) stage = 1; // no attack: the first sample is the peak
       else
       {
-        const Real v = curveShape(pos, curve);
+        const Real v = cache.shape(pos, curve);
         pos += dt / atk;
         if (pos >= 1.)
         {
@@ -135,7 +152,7 @@ public:
     }
     if (stage == 1)
     {
-      const Real v = 1. - curveShape(pos, curve);
+      const Real v = 1. - cache.shape(pos, curve);
       pos += dt / std::max(dec, 1e-6);
       if (pos >= 1.)
       {
@@ -150,6 +167,7 @@ public:
 private:
   int stage = 0;
   Real pos = 0.;
+  CurveCache cache;
 };
 
 // EnvGen.ar(Env.asr(attack, 1, release, curve), gate): rises from 0 to 1 in
@@ -182,7 +200,7 @@ public:
       if (atk <= 0.) stage = 1;
       else
       {
-        level = curveShape(pos, curve);
+        level = cache.shape(pos, curve);
         pos += dt / atk;
         if (pos >= 1.)
         {
@@ -195,7 +213,7 @@ public:
     if (stage == 1) return level = 1.;
     if (stage == 2)
     {
-      level = from * (1. - curveShape(pos, curve));
+      level = from * (1. - cache.shape(pos, curve));
       pos += dt / std::max(rel, 1e-5);
       if (pos >= 1.) stage = 3;
       return level;
@@ -206,6 +224,7 @@ public:
 private:
   int stage = 0;
   Real pos = 0., level = 0., from = 1.;
+  CurveCache cache;
 };
 
 // The control blocks of the studio server: 64 samples at 48 kHz (750 Hz),
@@ -531,11 +550,23 @@ struct LagUD
   Real y = 0.;
   Real next(Real x, Real up, Real down, Real sr)
   {
-    const Real t = x > y ? up : down;
-    const Real c = std::exp(kLog001 / (std::max(t, 1e-5) * sr));
-    y = x + c * (y - x);
+    const bool rising = x > y;
+    const Real t = rising ? up : down;
+    Coef& k = coef[rising ? 0 : 1];
+    if (!k.valid || std::abs(k.t - t) > 0. || std::abs(k.sr - sr) > 0.)
+      k = {t, sr, std::exp(kLog001 / (std::max(t, 1e-5) * sr)), true};
+    y = x + k.c * (y - x);
     return y;
   }
+
+private:
+  // exp() once per time / rate instead of every sample (identical values)
+  struct Coef
+  {
+    Real t = 0., sr = 0., c = 0.;
+    bool valid = false;
+  };
+  Coef coef[2];
 };
 
 } // namespace tom

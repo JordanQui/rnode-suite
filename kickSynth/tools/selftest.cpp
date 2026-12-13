@@ -12,6 +12,7 @@
 #include "PluginProcessor.h"
 #include "dsp/FactoryPresets.h"
 #include "dsp/Kicks.h"
+#include "dsp/LineAmp.h"
 
 static float value(KickProcessor& p, const char* id)
 {
@@ -339,12 +340,12 @@ int main()
           "program change recalls the user preset (engine + faders)");
   }
   check(!p.isPresetModified(), "recalled preset is not modified");
-  set("haasMix", 40.f);
+  set("spread", 40.f);
   check(p.isPresetModified(), "edit marks the preset modified");
   check(p.replacePreset(a), "replace user preset");
   p.loadPreset(0);
   p.loadPreset(a);
-  check(std::abs(value(p, "haasMix") - 40.f) < 0.01f, "replaced values reload");
+  check(std::abs(value(p, "spread") - 40.f) < 0.01f, "replaced values reload");
   check(!p.replacePreset(1), "factory presets are read only");
 
   // 14. state round trip
@@ -435,8 +436,11 @@ int main()
       const double db = 10.0 * std::log10(std::max(ew, 1e-30) / std::max(ei, 1e-30));
       if (std::abs(db) > std::abs(worst)) worst = db;
     }
+    // (the output EQ of evoPlugin, +1.2 dB at 90 Hz when worn, is gone: the
+    // line amplifier has unity gain, so the hits are 0.3 .. 1.4 dB under
+    // their former worn level)
     std::printf("      worn (100) vs ideal: largest level change %+.2f dB\n", worst);
-    check(safe && std::abs(worst) < 1.5, "Analog Character 100: finite, <= 0 dBFS, the same level within 1.5 dB");
+    check(safe && std::abs(worst) < 2.0, "Analog Character 100: finite, <= 0 dBFS, the same level within 2 dB");
     // two hits on two voices of the pool: same pitch when ideal, a few
     // cents apart at nominal (component tolerances)
     auto twoHits = [](float an) {
@@ -459,6 +463,53 @@ int main()
     std::printf("      two hits, pitch apart: ideal %.3f cents, nominal %.3f cents\n", centsIdeal, centsNominal);
     check(centsIdeal < 0.05 && centsNominal > 0.2 && centsNominal < 20.0,
           "Analog Character 50: each voice of the pool has its own components");
+  }
+
+  // 17. the line amplifier of the track (LineAmp.h): the warming circuit
+  {
+    // no hit, no output: the stage sits at its operating point
+    kck::Engine e;
+    e.setParam(kck::analog, 100.f);
+    e.prepare(48000.0);
+    std::vector<kck::real> L(48000), R(48000);
+    e.process(L.data(), R.data(), 48000);
+    float silent = peakOf(L);
+    check(silent == 0.f, "line amplifier: silence stays silence (no drift of the operating point)");
+    // centred hits: one circuit per side, both sides the same
+    const auto l = renderEngine(kck::k808Bd, 36, 1.f, 0.5f, 0.05f, {{kck::analog, 100.f}});
+    kck::Engine e2;
+    for (auto [id, v] : kck::kickPreset("t", kck::k808Bd, {}).values) e2.setParam(id, v);
+    e2.setParam(kck::analog, 100.f);
+    e2.prepare(48000.0);
+    e2.noteOn(36, 1.f);
+    e2.process(L.data(), R.data(), 24000);
+    double side = 0;
+    for (int i = 0; i < 24000; ++i) side = std::max(side, double(std::abs(L[size_t(i)] - R[size_t(i)])));
+    check(side < 1e-9 && peakOf(l) > 0.1f, "line amplifier: a centred hit stays mono");
+    // memory: a loud low tone moves the bias of the input capacitor, which
+    // comes back through Rb Cin (47 ms) once the tone stops
+    kck::LineAmp amp;
+    amp.setRate(192000);
+    std::vector<kck::real> a(16), b(16);
+    // (the bias also carries the 50 Hz itself through the 3.4 Hz high-pass:
+    // its mean over the last cycle is the shift)
+    double shifted = 0;
+    const int blocks = 12 * 3000, last = 240; // 200 ms of 50 Hz at 1.6, last cycle averaged
+    for (int k = 0; k < blocks; ++k)
+    {
+      for (int i = 0; i < 16; ++i) a[size_t(i)] = b[size_t(i)] = 1.6 * std::sin(6.283185307 * 50 * (k * 16 + i) / 192000.0);
+      amp.process(a.data(), b.data(), 16, 2);
+      if (k >= blocks - last) shifted += amp.bias(0) / last;
+    }
+    for (int k = 0; k < 12 * 3000; ++k) // 200 ms of silence
+    {
+      std::fill(a.begin(), a.end(), 0.0);
+      std::fill(b.begin(), b.end(), 0.0);
+      amp.process(a.data(), b.data(), 16, 2);
+    }
+    std::printf("      bias after 200 ms at 50 Hz / 1.6: %+.3f V, 200 ms later %+.4f V\n", shifted, amp.bias(0));
+    check(shifted > 0.05 && std::abs(amp.bias(0)) < 0.03 * shifted,
+          "line amplifier: saturation shifts the bias, which recovers (memory)");
   }
 
   std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");

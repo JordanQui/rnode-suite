@@ -411,7 +411,6 @@ void Engine::renderChunk(double* outL, double* outR, int n)
 // host rate: delay, reverb, volume, output stage
 void Engine::postProcess(double* outL, double* outR, int n)
 {
-  analogOut.process(outL, outR, n, p[analog] / 50.0, hostSr); // analog character: output op-amps
   delay.process(outL, outR, n, delaySeconds(p[dlyTime]), p[dlyFb] / 100.0, p[dlyMix] / 100.0);
   reverb.process(outL, outR, n, decaySeconds(p[revSize]), p[revDamp] / 100.0, p[revMix] / 100.0);
 

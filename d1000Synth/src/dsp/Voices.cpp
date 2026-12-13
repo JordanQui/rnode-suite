@@ -28,7 +28,6 @@ void DrumCircuit::setRate(double rate)
   add(M1, -1, 2.0 * des.c);
   add(A, M2, des.c);
   add(M2, G, des.c);
-  add(B, -1, des.cDec);
   for (auto& l : ldr) l.setRate(fs, 0.004, 0.035);
   dirty = true;
 }
@@ -61,23 +60,23 @@ void DrumCircuit::buildLinear()
 {
   for (auto& r : Glin)
     for (auto& v : r) v = 0.0;
-  stampG(Glin, B, P, 1.0 / des.rp);
+  stampG(Glin, P, -1, 1.0 / des.rp); // to the stage supply (a source here)
   stampG(Glin, K, -1, 1.0 / des.rk);
   stampG(Glin, G, -1, 1.0 / des.rg);
   stampG(Glin, O, -1, 1.0 / des.rcf);
   stampG(Glin, A, M1, ldr[0].g);
   stampG(Glin, M1, G, ldr[1].g);
-  stampG(Glin, M2, -1, 2.0 * ldr[2].g / rho);  // R3 = rho R / 2
-  stampG(Glin, B, -1, 1.0 / des.rDec);                        // decoupling resistor from the rail
+  stampG(Glin, M2, -1, 2.0 * ldr[2].g / rho); // R3 = rho R / 2
   dirty = false;
 }
 
 void DrumCircuit::newton(double trig, double supply, bool dc)
 {
   if (dirty) buildLinear();
+  (void)supply;
   double I[N]{};
   const double ie = kicker.emitter(trig);
-  I[B] += supply / des.rDec;
+  I[P] += vb / des.rp;
   if (!dc)
     for (int c = 0; c < nCaps; ++c) caps[c].rhs(I);
   int it = 0;
@@ -104,7 +103,7 @@ void DrumCircuit::newton(double trig, double supply, bool dc)
       }
     // pentode: grid G, cathode K, plate P, screen from the stage supply
     TubeI t;
-    tube.eval(x[G] - x[K], x[P] - x[K], std::max(5.0, des.screen * x[B]), t);
+    tube.eval(x[G] - x[K], x[P] - x[K], std::max(5.0, des.screen * vb), t);
     {
       const double a = t.dIpDg, b = t.dIpDp, d = t.dIgDg;
       F[P] += t.ip;
@@ -119,23 +118,19 @@ void DrumCircuit::newton(double trig, double supply, bool dc)
       J[G][G] += d;
       J[G][K] -= d;
     }
-    // cathode follower: grid P, cathode O, plate B
+    // cathode follower: grid P, cathode O, plate on the stage supply
     TubeI f;
-    follower.eval(x[P] - x[O], x[B] - x[O], f);
+    follower.eval(x[P] - x[O], vb - x[O], f);
     {
       const double a = f.dIpDg, b = f.dIpDp, d = f.dIgDg;
-      F[B] += f.ip;
       F[O] -= f.ip + f.ig;
       F[P] += f.ig;
-      J[B][P] += a;
-      J[B][B] += b;
-      J[B][O] -= a + b;
       J[O][P] -= a + d;
-      J[O][B] -= b;
       J[O][O] += a + b + d;
       J[P][P] += d;
       J[P][O] -= d;
     }
+    followerI = f.ip;
     // trigger transistor pulling the plate down
     if (ie > 0.0)
     {
@@ -143,7 +138,7 @@ void DrumCircuit::newton(double trig, double supply, bool dc)
       F[P] += kicker.collector(ie, x[P], di);
       J[P][P] += di;
     }
-    lastI = t.ip * 1.25 + f.ip; // screen current ~ 25 % of the plate current
+    screenI = 0.25 * t.ip; // screen current ~ 25 % of the plate current
     if (dc && it > 0)
     {
       opGm = t.dIpDg;
@@ -163,11 +158,14 @@ void DrumCircuit::newton(double trig, double supply, bool dc)
       x[r] += dx;
       worst = std::max(worst, std::abs(dx));
     }
-    if (worst < 1e-6) break;
+    if (worst < (dc ? 1e-9 : 2e-5)) break;
   }
   iterations += it + 1;
   samples += 1.0;
 }
+
+// current drawn through the decoupling resistor by the stage
+double DrumCircuit::stageCurrent() const { return (vb - x[P]) / des.rp + followerI + screenI; }
 
 void DrumCircuit::dcInit(double supply)
 {
@@ -177,19 +175,37 @@ void DrumCircuit::dcInit(double supply)
   x[P] = supply * 0.45;
   x[O] = supply * 0.5;
   x[A] = x[M1] = x[M2] = 0.0;
-  x[B] = supply * 0.93;
-  newton(0.0, supply, true);
-  newton(0.0, supply, true); // second pass: tube slopes at the converged point
+  vb = supply * 0.93;
+  // the stage supply sits one decoupling drop below the rail
+  for (int pass = 0; pass < 30; ++pass)
+  {
+    newton(0.0, supply, true);
+    vb = 0.5 * vb + 0.5 * (supply - des.rDec * stageCurrent());
+  }
+  newton(0.0, supply, true); // tube slopes at the converged point
   for (int c = 0; c < nCaps; ++c) caps[c].init(x);
+  for (int r = 0; r < N; ++r) xPrev[r] = x[r];
   dcOut = x[O];
   dcSupply = supply;
+  lastI = (supply - vb) / des.rDec;
   iterations = samples = 0.0;
 }
 
 double DrumCircuit::step(double trig, double supply)
 {
+  // linear prediction of the solution: Newton starts closer
+  for (int r = 0; r < N; ++r)
+  {
+    const double xn = x[r];
+    x[r] += 0.8 * (x[r] - xPrev[r]);
+    xPrev[r] = xn;
+  }
   newton(trig, supply, false);
   for (int c = 0; c < nCaps; ++c) caps[c].update(x);
+  // decoupling capacitor of the stage (slow: integrated outside Newton)
+  const double iDraw = stageCurrent();
+  lastI = (supply - vb) / des.rDec;
+  vb += ((supply - vb) / des.rDec - iDraw) / (des.cDec * fs);
   return x[O];
 }
 
@@ -237,15 +253,15 @@ bool DrumCircuit::linearPole(double f0, double r, double& sigma, double& ring, d
   // linear part with the LDRs of this circuit set for f0
   const double g = gFor(f0, des.c);
   double Gm[n][n]{}, Cm[n][n]{};
-  stampG(Gm, B, P, 1.0 / des.rp);
+  stampG(Gm, P, -1, 1.0 / des.rp);
   stampG(Gm, K, -1, 1.0 / des.rk);
   stampG(Gm, G, -1, 1.0 / des.rg);
   stampG(Gm, O, -1, 1.0 / des.rcf);
   stampG(Gm, A, M1, g * ldr[0].sens);
   stampG(Gm, M1, G, g * ldr[1].sens);
   stampG(Gm, M2, -1, 2.0 * g * ldr[2].sens / r);
-  stampG(Gm, B, -1, 1.0 / des.rDec);
-  // tubes, linearised at the operating point
+  // tubes, linearised at the operating point (the stage supply is an AC
+  // ground: decoupling capacitor)
   auto vccs = [&](int out, int in, int ref, double gm, int ret) {
     // current gm (v_in - v_ref) from node out to node ret
     Gm[out][in] += gm;
@@ -256,8 +272,8 @@ bool DrumCircuit::linearPole(double f0, double r, double& sigma, double& ring, d
   vccs(P, G, K, opGm, K);
   vccs(P, P, K, opGp, K);
   vccs(G, G, K, opGk, K);
-  vccs(B, P, O, opGmF, O);
-  vccs(B, B, O, opGpF, O);
+  Gm[O][P] -= opGmF; // follower current into O: gm (vP - vO) - gp vO
+  Gm[O][O] += opGmF + opGpF;
   vccs(P, P, O, opGkF, O);
   for (int c = 0; c < nCaps; ++c) stampG(Cm, caps[c].a, caps[c].b, caps[c].c);
 
@@ -329,19 +345,17 @@ void DrumCircuit::Calibration::lookup(double ringHz, double t60, double& f0, dou
   const double lf = std::log(fHi / fLo), lr = std::log(rHi / rLo);
   // in one row: rho giving the decay rate (sigma grows with rho)
   auto rowRho = [&](int i, double& rr, double& ra) {
-    int best = -1;
     for (int j = kR - 2; j >= 0; --j)
     {
       if (!ok[i][j] || !ok[i][j + 1]) continue;
       const double s0 = sigma[i][j], s1 = sigma[i][j + 1];
-      if ((s0 - sT) * (s1 - sT) <= 0.0 && s0 != s1)
+      if ((s0 - sT) * (s1 - sT) <= 0.0 && std::abs(s1 - s0) > 1e-12)
       {
         const double t = (sT - s0) / (s1 - s0);
         rr = (double(j) + t) / (kR - 1);
         ra = ratio[i][j] + t * (ratio[i][j + 1] - ratio[i][j]);
         return;
       }
-      if (best < 0) best = j + 1;
     }
     // out of range: the most damped valid setting if asking for shorter,
     // the least damped stable one if asking for longer
@@ -455,25 +469,23 @@ void Preamp::setRate(double rate)
   set(caps[0], S, G, cin);
   set(caps[1], K, -1, ck);
   set(caps[2], G, P, cMiller);
-  set(caps[3], B, -1, cDec);
   for (auto& r : Glin)
     for (auto& v : r) v = 0.0;
   stampG(Glin, S, -1, 1.0 / rs); // bus source resistance (source in the rhs)
   stampG(Glin, G, -1, 1.0 / rg);
   stampG(Glin, K, -1, 1.0 / rk);
-  stampG(Glin, B, P, 1.0 / rp);
-  stampG(Glin, B, -1, 1.0 / rDec);
+  stampG(Glin, P, -1, 1.0 / rp); // to the stage supply
 }
 
-void Preamp::newton(double vin, double supply, bool dc)
+void Preamp::newton(double vin, bool dc)
 {
   double I[N]{};
   I[S] += vin / rs;
-  I[B] += supply / rDec;
+  I[P] += vb / rp;
   if (!dc)
     for (auto& c : caps) c.rhs(I);
   int it = 0;
-  for (; it < (dc ? 200 : 12); ++it)
+  for (; it < (dc ? 300 : 12); ++it)
   {
     double J[N][N], F[N];
     for (int r = 0; r < N; ++r)
@@ -494,10 +506,6 @@ void Preamp::newton(double vin, double supply, bool dc)
         if (c.a >= 0) F[c.a] += i;
         if (c.b >= 0) F[c.b] -= i;
       }
-    else
-    {
-      // DC: the coupling capacitor is open, S and G only see their resistors
-    }
     TubeI t;
     tube.eval(x[G] - x[K], x[P] - x[K], t);
     const double a = t.dIpDg, b = t.dIpDp, d = t.dIgDg;
@@ -522,7 +530,7 @@ void Preamp::newton(double vin, double supply, bool dc)
       x[r] += dx;
       worst = std::max(worst, std::abs(dx));
     }
-    if (worst < 1e-6) break;
+    if (worst < (dc ? 1e-9 : 2e-5)) break;
   }
   iterations += it + 1;
   samples += 1.0;
@@ -534,16 +542,31 @@ void Preamp::dcInit(double supply)
   x[G] = 0.0;
   x[K] = 0.3;
   x[P] = supply * 0.7;
-  x[B] = supply * 0.98;
-  newton(0.0, supply, true);
+  vb = supply * 0.98;
+  for (int pass = 0; pass < 30; ++pass)
+  {
+    newton(0.0, true);
+    vb = 0.5 * vb + 0.5 * (supply - rDec * (vb - x[P]) / rp);
+  }
   for (auto& c : caps) c.init(x);
+  for (int r = 0; r < N; ++r) xPrev[r] = x[r];
   dcPlate = x[P];
+  iterations = samples = 0.0;
 }
 
 double Preamp::step(double vin, double supply)
 {
-  newton(vin, supply, false);
+  for (int r = 0; r < N; ++r)
+  {
+    const double xn = x[r];
+    x[r] += 0.8 * (x[r] - xPrev[r]);
+    xPrev[r] = xn;
+  }
+  newton(vin, false);
   for (auto& c : caps) c.update(x);
+  // decoupling filter of the stage: the supply ripple reaches the plate
+  const double iDraw = (vb - x[P]) / rp;
+  vb += ((supply - vb) / rDec - iDraw) / (cDec * fs);
   return x[P];
 }
 

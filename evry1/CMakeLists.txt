@@ -122,6 +122,11 @@ add_executable(evry_render tools/render.cpp ${KICK_DSP})
 target_include_directories(evry_render PRIVATE src)
 target_link_libraries(evry_render PRIVATE mutable madronadsp)
 
+# Analog warmth bench (CPU, bit-exact checksums)
+add_executable(evry_warmbench tools/warmbench.cpp ${KICK_DSP})
+target_include_directories(evry_warmbench PRIVATE src)
+target_link_libraries(evry_warmbench PRIVATE mutable madronadsp)
+
 # Editor snapshot (renders the UI to PNG without a host)
 juce_add_console_app(evry_snapshot PRODUCT_NAME "evry_snapshot")
 target_sources(evry_snapshot PRIVATE tools/snapshot.cpp ${KICK_APP} ${KICK_DSP})

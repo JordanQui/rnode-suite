@@ -31,6 +31,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout EvryProcessor::createLayout(
   const auto& defs = evry::paramDefs();
   for (size_t i = 0; i < defs.size(); ++i)
   {
+    // always fully analog: the engine keeps the default (100), no host parameter
+    if (int(i) == evry::analog) continue;
     const evry::ParamDef def = defs[i];
     if (def.isChoice())
     {

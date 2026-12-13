@@ -60,7 +60,8 @@ void Engine::applyOversampling(int index)
     dc[c].clear();
     dc[c].setCutoff(8, sr); // ~8 Hz whatever the engine rate
   }
-  analogOut.reset();
+  lineAmp.setRate(sr);
+  lineAmp.reset();
   strip.prepare(sr, hostSr * real(kMaxOversampling));
   levelCoef = 1 - std::exp(-1 / (real(0.006) * sr));
   levelInit = false;
@@ -249,9 +250,6 @@ void Engine::process(real* outL, real* outR, int n)
     st.eq.gain[b] = p[size_t(gn[b])];
     st.eq.q[b] = p[size_t(qq[b])];
   }
-  st.haasMix = p[haasMix] / 100.f;
-  st.haasDelay = p[haasDelay] / 1000.f;
-  st.haasFreq = p[haasFreq];
   st.pan = p[pan] / 100.f;
   const real levelTarget = [this] {
     const real o = p[output] / real(10);
@@ -275,18 +273,19 @@ void Engine::process(real* outL, real* outR, int n)
     {
       const int m = std::min(Voice::kMaxBlock, need - s);
       for (auto& v : voices) v.render(vc, bufL + s, bufR + s, m);
+      // the line amplifier of the track (Analog Character) carries the sum
+      // of the hits into the mixer channel
+      lineAmp.process(bufL + s, bufR + s, m, vc.analog);
       strip.process(st, bufL + s, bufR + s, m);
     }
-    // level, output coupling capacitor, analog output stage (Analog
-    // Character) and output amplifier at the engine rate: the soft knee is
-    // decimated with the rest instead of folding back
+    // level, output coupling capacitor and output amplifier at the engine
+    // rate: the soft knee is decimated with the rest instead of folding back
     for (int i = 0; i < need; ++i)
     {
       level += levelCoef * (levelTarget - level);
       bufL[i] = dc[0].next(bufL[i] * level);
       bufR[i] = dc[1].next(bufR[i] * level);
     }
-    analogOut.process(bufL, bufR, need, vc.analog, sr);
     for (int i = 0; i < need; ++i)
     {
       bufL[i] = outputStage(bufL[i]);

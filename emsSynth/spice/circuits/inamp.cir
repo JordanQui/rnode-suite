@@ -1,0 +1,31 @@
+* EMS Synthi AKS - Input channel amplifier (channel I; channel II identical: Q54-Q56,
+* R164-R169, C55, R308), board B.
+* Transcribed from the service manual p.53 (Synthi A: R307 47k) ; clean drawing
+* VCS3/1552/CCT7 (p.71, R307 100k, annotated currents 3.5 mA / 83 uA / 20 uA / 43 uA).
+*
+* Discrete inverting op-amp: Q51 (inverting input) / Q52 (base at 0 V), tail R160 100k,
+* Q52 collector load R161 15k with C53 10n (compensation) -> Q53 PNP output stage, R162 2k7.
+* Inverting input node b2 through R158 470R ; feedback R159 100k.
+*   mic (J1, 600 R)       : C105 2.5u -> b2              gain -100k / (470 + Rs)
+*   high level (J3)       : R307 47k  -> b2              gain ~ -2
+*   KS real-time DAC      : 100k in the umbilical -> b2  gain ~ -1 (inverts the KS voltage)
+* Output: R163 220R -> VR25 "level" 5k log -> row 8 (DC coupled).
+
+.include ../models/ems_models.lib
+
+VCC vcc 0 12
+VEE vee 0 -9
+
+R307 hi b2 47k
+C105 mic b2 2.5u
+R158 b2 b51 470
+R159 out b51 100k
+Q51 vcc b51 e51 QBC549C
+Q52 c52 0 e51 QBC549C
+R160 e51 vee 100k
+R161 vcc c52 15k
+C53 vcc c52 10n
+Q53 out c52 vcc QBC560B
+R162 out vee 2.7k
+R163 out lev 220
+Rvr25 lev 0 5k

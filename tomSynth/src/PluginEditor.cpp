@@ -437,18 +437,12 @@ void TomEditor::buildPanel()
     d->setTooltip("The Evolver's distortion (evoPlugin): tanh up to +40 dB, anti-aliased, with its fast noise gate that "
                   "chops the tails. On every hit after its VCA, before the strip and the level. 0 = off, 1 = gate only");
     f->setTooltip("Output level (after the distortion: a volume, not a drive)");
-    auto* an = knob(*out, analog, "Analog");
-    an->setTooltip("Analog character (evoPlugin): component tolerances between the voices (tuning, times, "
-                   "frequencies, gain), VCO jitter, OTA VCA, A/D front end of the distortion, output stage colour. "
-                   "50 = nominal, 0 = ideal (the MDM1 to the sample), 100 = worn (default)");
-    out->layout = [d, an, dg, f, mt](Section& s) {
+    out->layout = [d, dg, f, mt](Section& s) {
       auto r = s.inner();
       mt->setBounds(r.removeFromRight(14).reduced(0, 16));
       f->setBounds(r.removeFromRight(70));
       r.removeFromRight(4);
-      auto top = r.removeFromTop(96);
-      d->setBounds(top.removeFromLeft(top.getWidth() / 2));
-      an->setBounds(top);
+      d->setBounds(r.removeFromTop(96));
       r.removeFromTop(6);
       dg->setBounds(r.withSizeKeepingCentre(r.getWidth(), std::min(r.getHeight(), r.getWidth() + 18)));
     };

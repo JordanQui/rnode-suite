@@ -95,7 +95,7 @@ inline const std::vector<FactoryPreset>& factoryPresets()
     v.push_back(kickPreset("Distorted Rumble", k808Bd, {{"decay", 4.f}, {"tone", 0.6f}},
                            {{distortion, 60.f}, {output, 5.f}, {highGain, -8.f}}));
     v.push_back(kickPreset("Wide Kick", kModoBd, {{"beater", 0.7f}},
-                           {{spread, 35.f}, {haasMix, 60.f}, {haasFreq, 1500.f}}));
+                           {{spread, 35.f}}));
     return v;
   }();
   return presets;

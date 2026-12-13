@@ -85,6 +85,12 @@ int main()
       if (b == 0) m.addEvent(juce::MidiMessage::allSoundOff(1), 0);
     });
   }
+  // every preset must be a host program: one past the count is clamped by the
+  // host (VST3 program parameter) and echoed back as another preset
+  check(proc.getNumPrograms() >= proc.presets.size() + 64, "host programs cover every preset",
+        juce::String(proc.getNumPrograms()) + " programs, " + juce::String(proc.presets.size()) + " presets");
+  proc.loadPreset(nFactory - 1);
+  check(proc.getCurrentProgram() == nFactory - 1, "last factory preset loads", proc.presets.nameOf(nFactory - 1));
   check(bad == 0, "factory sounds: finite, no overload", juce::String(bad) + " bad");
   check(silent == 0, "factory sounds: every one plays", juce::String(silent) + " silent of " + juce::String(nFactory));
 

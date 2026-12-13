@@ -84,6 +84,10 @@ inline real touchSeconds(real x) { return 0.001 * std::pow(2000.0, clip(x, 0.0, 
 inline real releaseSeconds(real x) { return 0.005 * std::pow(200.0, clip(x, 0.0, 100.0) / 100.0); }
 // flam: grace note ahead of the hit, off / 4 .. 60 ms
 inline real flamSeconds(real x) { return x < 0.5 ? 0.0 : 0.004 + 0.056 * clip(x, 0.0, 100.0) / 100.0; }
+// Haas of the MDM1 strip: delay of the right side 1 .. 40 ms, crossover
+// 80 Hz .. 8 kHz (the kickSynth ranges, exponential travel)
+inline real haasSeconds(real x) { return 0.001 * std::pow(40.0, clip(x, 0.0, 100.0) / 100.0); }
+inline real haasHz(real x) { return 80.0 * std::pow(100.0, clip(x, 0.0, 100.0) / 100.0); }
 // faders that set a level: 0..10 -> 0..2 (squared, like the Pearl output)
 inline real faderGain(real f) { const real x = clip(f, 0.0, 10.0) / 10.0; return 2.0 * x * x; }
 

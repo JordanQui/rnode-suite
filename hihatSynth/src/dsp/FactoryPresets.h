@@ -23,31 +23,31 @@ struct FactoryPreset
 inline const std::vector<FactoryPreset>& factoryPresets()
 {
   // slot indices of the ADSR engines
-  constexpr int A = 0, D = 1, S = 2, R = 3;
+  constexpr int D = 1, R = 2; // (no Sustain slot)
   static const std::vector<FactoryPreset> presets = {
     {"Init", 0, {}, {}},
     // --- hats ----------------------------------------------------------------
     {"808 Closed", 6, {}, {}},
-    {"808 Open", 6, {{D, 0.55f}, {R, 0.25f}, {4, 0.62f}}, {}},
+    {"808 Open", 6, {{D, 0.55f}, {R, 0.25f}, {3, 0.62f}}, {}},
     {"909 Closed", 7, {{D, 0.06f}}, {}},
-    {"909 Open", 7, {{D, 0.5f}, {R, 0.3f}, {5, 0.3f}}, {}},
-    {"606 Tick", 4, {{D, 0.035f}, {4, 0.45f}}, {}},
+    {"909 Open", 7, {{D, 0.5f}, {R, 0.3f}, {4, 0.3f}}, {}},
+    {"606 Tick", 4, {{D, 0.035f}, {3, 0.45f}}, {}},
     {"707 Hat", 5, {}, {}},
-    {"MI Hat Bright", 0, {{4, 0.82f}, {5, 0.12f}}, {}},
+    {"MI Hat Bright", 0, {{3, 0.82f}, {4, 0.12f}}, {}},
     {"Plaits Hat", 2, {}, {}},
     {"Plaits Hat Long", 2, {{2, 0.85f}, {1, 0.7f}}, {}},
     {"Phys Hat", 8, {}, {}},
     {"Modo Closed", 25, {}, {}},
-    {"Modo Open", 25, {{4, 0.8f}, {D, 0.9f}, {R, 0.45f}}, {}},
-    {"Modo Pedal Chick", 25, {{4, 0.f}, {D, 0.025f}, {5, 0.85f}}, {}},
-    {"SH4d Bright", 9, {{4, 0.7f}}, {}},
+    {"Modo Open", 25, {{3, 0.8f}, {D, 0.9f}, {R, 0.45f}}, {}},
+    {"Modo Pedal Chick", 25, {{3, 0.f}, {D, 0.025f}, {4, 0.85f}}, {}},
+    {"SH4d Bright", 9, {{3, 0.7f}}, {}},
     {"EFM Hat", 10, {}, {}},
     {"EFM Cymbal", 11, {}, {}},
     {"GND Air", 12, {{0, 0.35f}, {1, 0.05f}}, {}},
     {"Noise Hat", 1, {}, {}},
     {"Lorenz Chaos", 3, {{1, 0.8f}, {2, 0.9f}}, {}},
     // velocity: soft hits are shorter and darker (MDM1 vel sliders)
-    {"Velocity Hat", 6, {{D, 0.22f}}, {{velParam(D), 0.6f}, {velParam(4), 0.35f}}},
+    {"Velocity Hat", 6, {{D, 0.22f}}, {{velParam(D), 0.6f}, {velParam(3), 0.35f}}},
     // mod wheel opens the hat (decay and release)
     {"Wheel Opens", 7, {{D, 0.05f}}, {{wheelParam(D), 0.55f}, {wheelParam(R), 0.45f}}},
     // filter envelope from above: a "tss" that closes
@@ -64,19 +64,38 @@ inline const std::vector<FactoryPreset>& factoryPresets()
     {"Modo Ride Bell", 26, {{2, 0.85f}, {1, 0.9f}}, {}},
     // --- cymbal ----------------------------------------------------------------
     {"Braids Cymbal", 19, {}, {}},
-    {"Braids Crushed", 19, {{3, 0.25f}, {6, 6.f}, {7, 3.f}, {8, 0.4f}}, {}},
+    {"Braids Crushed", 19, {{3, 0.25f}, {5, 6.f}, {6, 3.f}, {7, 0.4f}}, {}},
     // --- crashes ---------------------------------------------------------------
     {"Acoustic Crash", 20, {}, {}},
     {"808 Crash", 21, {}, {}},
     {"909 Crash", 22, {}, {}},
     {"FM Crash", 23, {}, {}},
     {"Modo Crash", 27, {}, {}},
+    // --- Crucible (WMD curved plate model): 0 Size, 1 Decay, 2 Tone, 3 Excite,
+    // 4 Deform, 5 Model, 6 Strike (edge .. bell), 7 Hand, 8 Choke time ------------
+    {"Crucible Cymbal", 28, {}, {}},
+    {"Crucible Ride", 28, {{0, 0.6f}, {1, 0.8f}, {2, 0.55f}, {3, 0.2f}, {4, 0.2f}, {6, 0.4f}}, {{voiceMode, 1.f}}},
+    {"Crucible Ride Bell", 28, {{0, 0.6f}, {1, 0.8f}, {2, 0.6f}, {3, 0.15f}, {4, 0.1f}, {6, 1.f}}, {{voiceMode, 1.f}}},
+    {"Crucible Crash", 28, {{0, 0.7f}, {1, 0.8f}, {2, 0.7f}, {3, 0.9f}, {4, 0.85f}, {6, 0.f}}, {{voiceMode, 1.f}}},
+    {"Crucible Cracked", 28, {{1, 0.75f}, {3, 0.6f}, {4, 0.6f}, {5, 2.f}}, {{voiceMode, 1.f}}},
+    // hats: the key is the pedal (HAND): tap = closed, hold = open
+    {"Crucible Hat", 28, {{0, 0.15f}, {1, 0.45f}, {2, 0.85f}, {3, 0.35f}, {4, 0.2f}, {7, 1.f}, {8, 0.03f}},
+     {{tune, 12.f}}},
+    {"Crucible Hat Closed", 28, {{0, 0.15f}, {1, 0.25f}, {2, 0.8f}, {3, 0.3f}, {4, 0.1f}}, {{tune, 12.f}}},
+    {"Crucible Plate Gong", 28, {{0, 0.9f}, {1, 0.85f}, {2, 0.4f}, {3, 0.55f}, {4, 0.5f}, {5, 3.f}, {6, 0.6f}},
+     {{voiceMode, 1.f}, {tune, -12.f}}},
     {"Reverse Crash", 20, {{1, 1.6f}, {0, 2.5f}}, {}},
     {"Build-Up Riser", 24, {{0, 4.f}}, {}},
     // --- the Evolver distortion stage ---------------------------------------------
     {"Dirty Hat", 7, {{D, 0.12f}}, {{distortion, 55.f}, {output, 6.2f}}},
     {"Gated Crash", 22, {{0, 6.f}}, {{distortion, 80.f}, {output, 5.5f}}},
     {"Spread Hats", 6, {{D, 0.1f}}, {{spread, 70.f}}},
+    {"Istanbul Bow", kAdditiveRide, {}, {{voiceMode, 1.f}}},
+    {"Istanbul Mallet Wash", kAdditiveRide, {{0, 0.22f}, {1, 0.7f}, {5, 9.f}}, {{voiceMode, 1.f}}},
+    {"Istanbul Fold", kAdditiveRide, {{2, 1.65f}, {4, 7000.f}}, {{voiceMode, 1.f}}},
+    {"Dust Hat", kDustHat, {}, {}},
+    {"Eroded Open Hat", kDustHat, {{0, 0.18f}, {1, 0.26f}, {2, 0.95f}, {4, 0.92f},
+                                  {5, 2700.f}, {6, 0.16f}, {7, 1.4f}, {8, 0.75f}}, {}},
   };
   return presets;
 }

@@ -33,6 +33,12 @@ fréquence, comme un oscillateur à table d'onde mais pour l'automation.
 - **Côté analogique** (d'evoPlugin) : chemin CV à 1,5 kHz avec quantification et bruit
   (CV NOISE), dérive des oscillateurs (DRIFT), tolérances par voix, moteur suréchantillonné
   1x / 2x / 4x / 8x (4x par défaut).
+- **Mémoire** : condensateur de liaison entre mélangeur et filtre (1 µF dans 47 kΩ, valeurs supposées),
+  chargé par les sons forts ou saturés, retour en 47 ms. L'ancienne EQ de sortie est retirée (aucun
+  circuit ne la justifiait). À Analog 100 : niveau −0,25 à −0,10 dB, CPU +0,6 à +0,8 % ; Analog 0
+  identique au bit près (`meta_warmbench cpu|hash|level`).
+- L'*Analog Character* est toujours à 100, sans potard ni automation ;
+  « Analog 0 » n'existe que dans le moteur, pour les mesures.
 - **Jeu** : Mono ou Poly (8 voix). Le son ne sort que sous gate MIDI.
 
 ## Qualité du moteur

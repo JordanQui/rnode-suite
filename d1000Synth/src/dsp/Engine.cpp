@@ -178,6 +178,7 @@ void Engine::reset()
     r.circuit.jumpNetwork(f0, rho);
     r.circuit.dcInit(vs);
     r.ringNow = hz;
+    r.lastTarget = -1.0;
   }
   cymbal.reset();
   snap.reset();
@@ -185,6 +186,7 @@ void Engine::reset()
   cymHp = cymHpPrev = cymLp = snapHp = snapHpPrev = 0.f;
   cymActive = snapActive = false;
   cymDc = snapDc = 0.f;
+  cymDcInit = snapDcInit = false;
   preamp.dcInit(vs);
   preHp = preHpPrev = 0.f;
   dist.reset();
@@ -230,6 +232,9 @@ void Engine::noteOn(int note, float velocity)
 void Engine::hit(int v, float velocity)
 {
   if (v < 0 || v >= kNumVoices) return;
+  // engine rate first: a rate change resets the voices, it must not eat a
+  // hit arriving in the same block
+  syncRate();
   pendingVel[size_t(v)] = pending[size_t(v)] ? std::max(pendingVel[size_t(v)], velocity) : velocity;
   pending[size_t(v)] = true;
   live.hits[size_t(v)].fetch_add(1, std::memory_order_relaxed);
@@ -256,10 +261,15 @@ void Engine::updateControls(int n)
     double t60 = double(r.t60) * double(r.baseHz) / target;
     const double tMax = 6.9078 * 500.0 / (3.14159265 * target); // Q <= 500
     t60 = std::min(t60, tMax);
-    double f0, rho;
-    r.circuit.cal.lookup(target, t60, f0, rho);
-    r.circuit.setNetwork(f0, rho, n);
-    r.ringNow = target * r.circuit.hzNow() / f0;
+    // the table is only searched again when the pitch or the decay moved
+    if (std::abs(target - r.lastTarget) > 1e-4 * target || std::abs(t60 - r.lastT60) > 1e-4 * t60)
+    {
+      r.circuit.cal.lookup(target, t60, r.f0, r.rho);
+      r.lastTarget = target;
+      r.lastT60 = t60;
+    }
+    r.circuit.setNetwork(r.f0, r.rho, n);
+    r.ringNow = target * r.circuit.hzNow() / r.f0;
   }
   for (int v = 0; v < kNumVoices; ++v) levelTarget[v] = levelGain(p[size_t(levelParam(v))]);
 
@@ -373,7 +383,11 @@ void Engine::process(float* outL, float* outR, int n, float* const* direct)
       {
         const float y = snap.step(snapTrig, nz * 0.35f, float(vs));
         snapTrig *= cymTrigCoef;
-        if (snapDc == 0.f) snapDc = y;
+        if (!snapDcInit)
+        {
+          snapDc = y;
+          snapDcInit = true;
+        }
         snapDc += 0.0005f * (y - snapDc);
         const float ac = y - snapDc;
         snapHp = snapHpCoef * (snapHp + ac - snapHpPrev);
@@ -391,7 +405,11 @@ void Engine::process(float* outL, float* outR, int n, float* const* direct)
       {
         const float y = cymbal.step(cymTrig, nz * 0.4f, float(vs));
         cymTrig *= cymTrigCoef;
-        if (cymDc == 0.f) cymDc = y;
+        if (!cymDcInit)
+        {
+          cymDc = y;
+          cymDcInit = true;
+        }
         cymDc += 0.0005f * (y - cymDc);
         const float ac = y - cymDc;
         // tone: two coupling stages (highpass) and the plate capacitance

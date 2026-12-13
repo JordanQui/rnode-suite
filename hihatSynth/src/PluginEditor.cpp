@@ -328,17 +328,11 @@ void HihatEditor::buildHeader()
   auto* tu = knob(*pl, tune, "Tune");
   auto* kt = knob(*pl, keyTrack, "Key Track");
   auto* va = knob(*pl, velAmp, "Vel>Amp");
-  auto* sp = knob(*pl, spread, "Spread");
-  auto* an = knob(*pl, analog, "Analog");
   auto* br = knob(*pl, bendRange, "Bend");
   auto* vm = make<rnui::SegmentSwitch>(*pl, ui, voiceMode, StringArray{"CHOKE", "POLY"}, "Voices");
   tu->setTooltip("Pitch of the engine, +-4 octaves (C4 plays the MDM1 pitch). Shift = fine");
   kt->setTooltip("How much the keys move the pitch (MDM1: 100 %, every key a semitone)");
   va->setTooltip("Velocity > level (MDM1: amp = gain x velocity)");
-  sp->setTooltip("Spread (MDM1 strip): every hit lands at a random place in the stereo field");
-  an->setTooltip("Analog: the oscillators of the board are a little off, the Schmitt triggers a little lopsided, they "
-                 "drift; resonators vary with every strike; OTA VCA, A/D in front of the distortion and output stage colour "
-                 "of evoPlugin (50 % = its nominal). 0 % = the MDM1 exactly");
   br->setTooltip("Pitch bend range");
   vm->setTooltip("CHOKE: a new hit closes the previous one (MDM1 track: closed hat chokes the open one, crashes pile up "
                  "in their release). POLY: each key has its own hit");
@@ -348,8 +342,6 @@ void HihatEditor::buildHeader()
     kn(tu);
     kn(kt);
     kn(va);
-    kn(sp);
-    kn(an);
     kn(br);
     vm->setBounds(r.reduced(3, 6));
   };
@@ -450,6 +442,24 @@ void HihatEditor::buildPanel()
       g->setBounds(r);
     };
   }
+  // the MDM1 mixer channel strip: spread and the real Haas (as in kickSynth)
+  auto* st = section(P, "SPREAD  /  HAAS");
+  {
+    auto* sp = knob(*st, spread, "Spread");
+    auto* hm = knob(*st, haasMix, "Haas");
+    auto* hd = knob(*st, haasDelay, "Delay");
+    auto* hf = knob(*st, haasFreq, "X-Freq");
+    sp->setTooltip("Spread (MDM1 strip): every hit lands at a random place in the stereo field");
+    hm->setTooltip("Real Haas effect: above the crossover the right side is delayed (equal power with the dry sound). "
+                   "0 = off");
+    hd->setTooltip("Haas delay of the right side");
+    hf->setTooltip("Haas crossover: the lows below stay in place");
+    st->layout = [sp, hm, hd, hf](Section& s) {
+      auto r = s.inner();
+      across(r.removeFromTop(r.getHeight() / 2), {sp, hm});
+      across(r, {hd, hf});
+    };
+  }
   auto* tn = section(P, "TUNING  /  ENGINE");
   {
     auto* tb = make<rnui::TuningBox>(*tn, proc, ui);
@@ -469,7 +479,7 @@ void HihatEditor::buildPanel()
       os->setBounds(r.removeFromTop(40).reduced(2, 0));
     };
   }
-  row(kRow2Y, kRow2H, {{fl, 6.1f}, {env, 3.4f}, {tn, 2.5f}});
+  row(kRow2Y, kRow2H, {{fl, 5.7f}, {env, 3.0f}, {st, 1.6f}, {tn, 2.1f}});
 
   for (auto& c : owned)
     if (auto* s = dynamic_cast<Section*>(c.get())) s->resized();

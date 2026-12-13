@@ -57,6 +57,13 @@ struct MiBase : Base
       R[i] = r[i] * pg.right(i);
     }
   }
+  // the aux output is silent for this sound: out + aux in the centre
+  void monoOut(const Ctl& c, const double* l, const double* r, double* L, double* R)
+  {
+    double m[kB];
+    for (int i = 0; i < kB; ++i) m[i] = l[i] + r[i];
+    panOutAmp(c, m, L, R);
+  }
   // Pan2.ar(sig, Rand(-1, 1) * pan, outAmp)
   void panOutAmp(const Ctl& c, const double* sig, double* L, double* R)
   {
@@ -84,6 +91,7 @@ struct PlSpec
   double decLo, decHi; // ctrl2.linlin(lo, hi), or mod (string / modal)
   bool decayFromMod;
   double lpgLo, lpgHi;
+  bool mono = false; // the aux output is (nearly) silent: centred mono out + aux
 };
 
 const PlSpec kPl[8] = {
@@ -92,9 +100,9 @@ const PlSpec kPl[8] = {
     {2, 0.35, 0.04, 0.8, kModL, kDrive, kC1L, 0.25, 0.85, false, 0.1, 0.9},    // fm
     {5, 0.28, 0.06, 0.8, kC1L, kModL, kPress, 0.2, 0.85, false, 0.15, 0.9},    // wt
     {7, 0.3, 0.05, 0.8, kModL, kC1L, kPress, 0.2, 0.8, false, 0.2, 0.9},       // speech
-    {10, 0.4, 0.03, 0.85, kModL, kPress, kC1L, 0.3, 0.95, false, 0.1, 0.85},   // particle
-    {11, 0.15, 0.02, 0.85, kC1L, kPress, kDrive, 0.3, 0.98, true, 0.1, 0.8},   // string
-    {12, 0.12, 0.02, 0.85, kC1L, kDrive, kPress, 0.35, 0.99, true, 0.05, 0.75}, // modal
+    {10, 0.4, 0.03, 0.85, kModL, kPress, kC1L, 0.3, 0.95, false, 0.1, 0.85, true},   // particle
+    {11, 0.15, 0.02, 0.85, kC1L, kPress, kDrive, 0.3, 0.98, true, 0.1, 0.8, true},   // string
+    {12, 0.12, 0.02, 0.85, kC1L, kDrive, kPress, 0.35, 0.99, true, 0.05, 0.75, true}, // modal
 };
 
 struct MiPl : MiBase
@@ -141,7 +149,8 @@ struct MiPl : MiBase
       o[i] *= e(i);
       a[i] *= e(i);
     }
-    balanceOut(c, o, a, L, R);
+    if (s.mono) monoOut(c, o, a, L, R);
+    else balanceOut(c, o, a, L, R);
     return alive();
   }
 };
@@ -290,16 +299,17 @@ struct RgSpec
   double noiseAmt, whiteAmt, structLag, dampLo, dampHi, dampLag;
   int model;
   bool intern, peace;
+  bool mono = false; // one voice: the aux (even) output stays silent
 };
 
 const RgSpec kRg[8] = {
-    {0.03, 0.005, 0.85, Ex::Pink, 0.3, 0.7, 0.05, 0.5, 0.97, 0.08, 0, false, false},    // modal
+    {0.03, 0.005, 0.85, Ex::Pink, 0.3, 0.7, 0.05, 0.5, 0.97, 0.08, 0, false, false, true},    // modal
     {0.04, 0.005, 0.85, Ex::Brown, 0.25, 0.6, 0.05, 0.6, 0.99, 0.1, 1, false, false},   // sympa
     {0.025, 0.003, 0.85, Ex::Pink, 0.35, 0.8, 0.05, 0.45, 0.96, 0.08, 2, false, false}, // string
     {0.06, 0.004, 0.8, Ex::Sine, 0.25, 0.5, 0.05, 0.5, 0.95, 0.08, 3, false, false},    // fm
     {0.05, 0.005, 0.8, Ex::Pink, 0.28, 0.6, 0.06, 0.55, 0.97, 0.1, 4, false, false},    // chord
     {0.04, 0.006, 0.75, Ex::Pink, 0.22, 0.55, 0.06, 0.6, 0.99, 0.12, 5, false, false},  // space
-    {0.02, 0.002, 0.85, Ex::None, 0, 0, 0.05, 0.5, 0.98, 0.08, 0, true, false},         // intern
+    {0.02, 0.002, 0.85, Ex::None, 0, 0, 0.05, 0.5, 0.98, 0.08, 0, true, false, true},         // intern
     {0.05, 0.008, 0.7, Ex::Pink, 0.2, 0.4, 0.06, 0.7, 1.0, 0.12, 0, false, true},       // peace
 };
 
@@ -361,7 +371,8 @@ struct MiRg : MiBase
       o[i] *= e(i);
       a[i] *= e(i);
     }
-    balanceOut(c, o, a, L, R);
+    if (s.mono) monoOut(c, o, a, L, R);
+    else balanceOut(c, o, a, L, R);
     return alive();
   }
 };

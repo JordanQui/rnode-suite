@@ -100,7 +100,8 @@ GranuProcessor::GranuProcessor()
   {
     raw.push_back(apvts.getRawParameterValue(d.id));
     paramObjs.push_back(apvts.getParameter(d.id));
-    jassert(raw.back() != nullptr && paramObjs.back() != nullptr);
+    // Analog Character has no host parameter: always 100 (see createLayout)
+    jassert((raw.back() != nullptr && paramObjs.back() != nullptr) || paramObjs.size() == size_t(analog) + 1);
   }
 
   juce::PropertiesFile::Options opts;
@@ -136,6 +137,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout GranuProcessor::createLayout
   const auto& defs = paramDefs();
   for (size_t i = 0; i < defs.size(); ++i)
   {
+    // always fully analog: the engine keeps the default (100), no host parameter
+    if (int(i) == analog) continue;
     const auto& d = defs[i];
     const int id = int(i);
     const juce::ParameterID pid{d.id, 1};
@@ -167,12 +170,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout GranuProcessor::createLayout
 float GranuProcessor::get(int id) const
 {
   auto* p = param(id);
+  if (p == nullptr) return paramDefs()[size_t(id)].def;
   return p->convertFrom0to1(p->getValue());
 }
 
 void GranuProcessor::set(int id, float value)
 {
   auto* p = param(id);
+  if (p == nullptr) return;
   p->beginChangeGesture();
   p->setValueNotifyingHost(p->convertTo0to1(value));
   p->endChangeGesture();
@@ -186,7 +191,8 @@ bool GranuProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 void GranuProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
   scratch.setSize(2, juce::jmax(1, samplesPerBlock));
-  for (size_t i = 0; i < raw.size(); ++i) engine.setParam(int(i), raw[i]->load());
+  for (size_t i = 0; i < raw.size(); ++i)
+    if (raw[i] != nullptr) engine.setParam(int(i), raw[i]->load());
   engine.prepare(sampleRate);
 }
 
@@ -376,7 +382,8 @@ void GranuProcessor::render(double* L, double* R, int n, juce::MidiBuffer& midi)
 {
   juce::ScopedNoDenormals noDenormals;
   keyboardState.processNextMidiBuffer(midi, 0, n, true);
-  for (size_t i = 0; i < raw.size(); ++i) engine.setParam(int(i), raw[i]->load(std::memory_order_relaxed));
+  for (size_t i = 0; i < raw.size(); ++i)
+    if (raw[i] != nullptr) engine.setParam(int(i), raw[i]->load(std::memory_order_relaxed));
 
   // a new sample from the message thread
   if (SampleData* s = pending.exchange(nullptr))
@@ -555,7 +562,7 @@ bool GranuProcessor::isPresetModified() const
   if (!presets.copy(currentProgram.load(), pr)) return false;
   const auto& defs = paramDefs();
   for (size_t i = 0; i < defs.size(); ++i)
-    if (!isPerformanceSetting(int(i)) && std::abs(get(int(i)) - pr.values[i]) > 1e-3f * (defs[i].max - defs[i].min))
+    if (param(int(i)) != nullptr && !isPerformanceSetting(int(i)) && std::abs(get(int(i)) - pr.values[i]) > 1e-3f * (defs[i].max - defs[i].min))
       return true;
   if (pr.sample.isNotEmpty() && juce::File(pr.sample).getFileName() != currentFile.getFileName()) return true;
   if (juce::roundToInt(get(tuning)) == kTunScala) return pr.scl != sclText || pr.kbm != kbmTextValue;

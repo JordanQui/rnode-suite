@@ -1,0 +1,5 @@
+build/
+build-dsp/
+.DS_Store
+spice/tb/_*
+__pycache__/

@@ -539,6 +539,27 @@ void SpectrumView::paint(Graphics& g)
   g.drawText("100", Rectangle<float>(X(100.f) - 15.f, a.getBottom() + 1.f, 30.f, 10.f), Justification::centred);
   g.drawText("1k", Rectangle<float>(X(1000.f) - 15.f, a.getBottom() + 1.f, 30.f, 10.f), Justification::centred);
   g.drawText("10k", Rectangle<float>(X(10000.f) - 15.f, a.getBottom() + 1.f, 30.f, 10.f), Justification::centred);
+  if (ui.geti(hht::engine) == hht::kAdditiveRide)
+  {
+    const auto& ride = hht::engineSpec(hht::kAdditiveRide);
+    const double semitones = ride.slots[3].value(ui.get(hht::slotParam(3)));
+    const float base = ui.live.voices.load() ? float(ui.live.pitchHz.load()) : 600.f;
+    const int first = int(std::ceil(12.*std::log2(30./base)/semitones));
+    g.setColour(col::dim);
+    for (int i = first; ; ++i)
+    {
+      const float x = X(base*float(std::exp2(i*semitones/12.)));
+      if (x > a.getRight()) break;
+      g.drawVerticalLine(roundToInt(x), a.getBottom()-3.f, a.getBottom());
+    }
+    const float fold = float(ride.slots[4].value(ui.get(hht::slotParam(4))));
+    if (fold < 23999.f && X(fold) < a.getRight())
+    {
+      g.setColour(col::accent);
+      g.drawVerticalLine(roundToInt(X(fold)), a.getY()+12.f, a.getBottom());
+      g.drawText("Fold " + String(fold/1000.f, 1) + "k", Rectangle<float>(a.getX(), a.getY(), 64.f, 11.f), Justification::left);
+    }
+  }
   if (bestDb > -80.f)
   {
     g.setColour(col::mod);

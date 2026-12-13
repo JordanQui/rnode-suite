@@ -1,0 +1,100 @@
+* EMS Synthi AKS - Oscillator 2, board C (Q74-Q89)
+* Transcribed from: service manual p.57 (Synthi A values, annotated) and AKS set p.30;
+* lines traced against the clean drawing VCS3/ISS.2/CCT (p.69) where the topology is shared.
+* Synthi A / AKS values kept where the VCS3 drawing differs (C65 15n, R225 15k, R227 27k,
+* no D42, R300 220k bias). Uncertain readings are listed in docs/02-analyse-circuits.md.
+*
+* External nodes: pb26 control input (column J) via C6 ; tri / sq outputs before the level
+* pots VR16 / VR17 (5k log) ; the two wipers are summed into row 4 through R294 / R295 2k7.
+* Panel: VR19 "Frequency" 10k lin (+12/-9) ; VR18 "Shape" 10k lin (+12/-9).
+* Parameters: pf frequency (0..1), psh shape (0..1), pr19 / pr20 trims, rsot = R291 (S.O.T.)
+
+.include ../models/ems_models.lib
+.param pf=0.6 psh=0.5 pr19=0.5 pr20=0.5 rsot=1 lvt=1 lvs=1 r226=36k r228=18k r227=27k
+
+VCC vcc 0 12
+VEE vee 0 -9
+
+* ---- anti-log frequency control summer ----
+R300 vcc n74 220k
+Rpr20 n74 n209 {100*pr20+0.01}
+R209 n209 0 1k
+Rpr19a vcc w19 {100k*(1-pr19)+1}
+Rpr19b w19 vee {100k*pr19+1}
+R211 w19 n74 220k
+R212 pb26 n74 12k
+Rvr19a vcc w19f {10k*pf+1}
+Rvr19b w19f vee {10k*(1-pf)+1}
+R291 w19f n291 {rsot}
+R213 n291 n74 47k
+C63 n74 c74 1n
+Q74 c74 n74 e74 Q2N5172
+Q75 nint 0 e74 Q2N5172
+R215 e74 vee 1.2k
+R214 vcc c74 68k
+Q76 e74 c74 e76 QBC560B
+Q78 vcc vcc e76 Q2N5172
+
+* ---- integrator (Miller: Q79 + follower Q80, C65) and flyback switch Q77 ----
+Q79 c79 nint 0 QBC549C
+R216 vcc c79 120k
+C64 vcc c79 33p
+Q80 vcc c79 ramp QBC549C
+R217 ramp vee 4.7k
+C65 ramp nint 15n
+Q77 ramp b77 nint Q2N708
+R219 sw b77 8.2k
+
+* ---- hysteretic switch ----
+R218 ramp b81 10k
+R221 b81 vee 12k
+R220 sw b81 22k
+Q81 c81 b81 e81 Q2N708
+D43 0 e81 D1N4148
+R223 e81 vee 5.6k
+R222 vcc c81 2.7k
+Q82 sw c81 vcc QBC560B
+D44 0 sw DDK10
+R224 sw vee 8.2k
+
+* ---- D.C. shifter (shape) ----
+Rvr18a vcc wsh {10k*(1-psh)+1}
+Rvr18b wsh vee {10k*psh+1}
+R226 wsh nd {r226}
+R225 ramp nd 15k
+* R227: 27k on the AKS set p.30 and the manual p.57, margin note "R227 was 15K, NOV 2.8.72".
+* With 27k no R226 / R228 centres Shape 5 (docs/02, H-OSC5): spice/extract_osc.py uses 15k.
+R227 nd vee {r227}
+Q83 vcc nd e83 Q2N5172
+Q84 c84 0 e83 Q2N5172
+R229 e83 vee 8.2k
+R230 vcc c84 1.8k
+Q85 nf c84 vcc QBC560B
+C66 c84 nf 330p
+* R226 / R228 select-on-test ("R226 and R228 ... set the shape", p.58): spice/extract_osc.py centres Shape 5
+R228 nf nd {r228}
+R231 nf vee 2.7k
+
+* ---- rectifier -> triangle / sawtooth output ----
+Q86 ng nf e86 QBC560B
+R233 vcc e86 15k
+R232 ng 0 27k
+R234 ng vee 33k
+Q87 c87 ng tri Q2N5172
+R235 vcc c87 470
+R236 tri vee 2.7k
+
+* ---- square wave output ----
+R237 nf b88 10k
+R238 b88 vee 36k
+Q88 c88 b88 0 Q2N5172
+R239 vcc c88 3.9k
+R240 c88 b89 2.2k
+R241 b89 vee 8.2k
+Q89 c89 b89 sq Q2N5172
+R242 vcc c89 470
+R243 sq vee 2.7k
+
+* ---- output level pots (5k log) as loads, AC coupled in the panel wiring ----
+Rvr16 tri 0 5k
+Rvr17 sq 0 5k

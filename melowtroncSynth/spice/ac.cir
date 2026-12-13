@@ -1,0 +1,19 @@
+M400 AC
+.include m400.inc
+Vcc vcc 0 30
+Vh h 0 DC 0 AC 1
+Lh h hi 105m
+Rh hi pin 350
+Xp pin pout vcc preamp
+Xv pout lin voltone vol={VOL} tone={TONE}
+Xl lin out vcc lineamp
+Rl out 0 5k
+.control
+op
+print v(xp.o) v(xp.c1) v(xp.c2) v(xp.e3) v(xp.v1) v(xl.mid) v(xl.b1) v(xl.e1) v(xl.c1)
+ac dec 30 10 40k
+set wr_singlescale
+set wr_vecnames
+wrdata OUTF vdb(pout) vdb(lin) vdb(out) vdb(pin)
+.endc
+.end

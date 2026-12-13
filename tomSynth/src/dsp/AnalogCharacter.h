@@ -11,8 +11,10 @@
 //    the filter (even harmonics, no DC at rest) and OTA VCA (compresses loud
 //    peaks a little, 2nd harmonic);
 //  - analog stage in front of a converter: soft knee instead of a hard clamp;
-//  - output op-amps / coupling caps: ~+0.6 dB around 90 Hz, ~-1 dB shelf from
-//    14 kHz.
+//  - the line output amplifier of the track (LineAmp.h): a discrete class-A
+//    stage with its coupling capacitor (memory), the warming circuit of
+//    engines that model no circuit. It replaces evoPlugin's output EQ
+//    (+0.6 dB at 90 Hz, -1 dB above 14 kHz), which no circuit justified.
 // Everything lives in namespace ac inside the plug-in's namespace.
 #pragma once
 
@@ -136,76 +138,6 @@ inline double softKnee(double x, double an, double fs = 1.0)
   const double y = (knee + (1.0 - knee) * tanhP((a - knee) / (1.0 - knee))) * fs;
   return x < 0.0 ? -y : y;
 }
-
-// Output op-amps / coupling caps: slight lift around 90 Hz (+0.6 dB per unit
-// of amount), gentle high shelf (-1 dB from 14 kHz per unit). an 0 = bypass.
-struct AnalogOutput
-{
-  struct Biquad
-  {
-    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-    double z1[2]{}, z2[2]{};
-    double process(double x, int c)
-    {
-      const double y = b0 * x + z1[c];
-      z1[c] = b1 * x - a1 * y + z2[c];
-      z2[c] = b2 * x - a2 * y;
-      return y;
-    }
-    void reset() { z1[0] = z1[1] = z2[0] = z2[1] = 0.0; }
-  };
-  Biquad low, high;
-  double lastAmount = -1.0, lastSr = 0.0;
-
-  static void peak(Biquad& q, double sr, double f, double Q, double dB)
-  {
-    const double A = std::pow(10.0, dB / 40.0), w = 6.283185307179586 * f / sr;
-    const double al = std::sin(w) / (2.0 * Q), cw = std::cos(w), a0 = 1.0 + al / A;
-    q.b0 = (1.0 + al * A) / a0;
-    q.b1 = -2.0 * cw / a0;
-    q.b2 = (1.0 - al * A) / a0;
-    q.a1 = -2.0 * cw / a0;
-    q.a2 = (1.0 - al / A) / a0;
-  }
-  static void highShelf(Biquad& q, double sr, double f, double dB)
-  {
-    const double A = std::pow(10.0, dB / 40.0), w = 6.283185307179586 * f / sr;
-    const double cw = std::cos(w), al = std::sin(w) / 2.0 * std::sqrt(2.0), sA = 2.0 * std::sqrt(A) * al;
-    const double a0 = (A + 1.0) - (A - 1.0) * cw + sA;
-    q.b0 = A * ((A + 1.0) + (A - 1.0) * cw + sA) / a0;
-    q.b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cw) / a0;
-    q.b2 = A * ((A + 1.0) + (A - 1.0) * cw - sA) / a0;
-    q.a1 = 2.0 * ((A - 1.0) - (A + 1.0) * cw) / a0;
-    q.a2 = ((A + 1.0) - (A - 1.0) * cw - sA) / a0;
-  }
-  void reset()
-  {
-    low.reset();
-    high.reset();
-  }
-  template <class T>
-  void process(T* l, T* r, int n, double amount, double sr)
-  {
-    if (amount <= 0.0)
-    {
-      if (lastAmount != 0.0) reset();
-      lastAmount = 0.0;
-      return;
-    }
-    if (amount != lastAmount || sr != lastSr)
-    {
-      lastAmount = amount;
-      lastSr = sr;
-      peak(low, sr, 90.0, 0.7, 0.6 * amount);
-      highShelf(high, sr, std::min(14000.0, 0.4 * sr), -1.0 * amount);
-    }
-    for (int i = 0; i < n; ++i)
-    {
-      l[i] = T(high.process(low.process(double(l[i]), 0), 0));
-      if (r) r[i] = T(high.process(low.process(double(r[i]), 1), 1));
-    }
-  }
-};
 
 } // namespace ac
 } // namespace tom

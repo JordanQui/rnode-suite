@@ -8,7 +8,7 @@ int main(int argc, char** argv)
   juce::ScopedJuceInitialiser_GUI gui;
   const juce::String out = argc > 1 ? argv[1] : "editor.png";
   EvoProcessor proc;
-  proc.setCurrentProgram(argc > 2 ? juce::String(argv[2]).getIntValue() : 1);
+  proc.loadPreset(argc > 2 ? juce::String(argv[2]).getIntValue() : 1);
   // a few routings to show the modulation points
   auto set = [&](const char* id, float v) {
     if (auto* p = proc.apvts.getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(v));

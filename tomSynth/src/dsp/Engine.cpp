@@ -60,6 +60,8 @@ void Engine::applyOversampling(int index)
     dc[c].clear();
   }
   strip.prepare(sr, hostSr * Real(kMaxOversampling));
+  lineAmp.setRate(sr);
+  lineAmp.reset();
   dcCoeffs = {1. - kTwoPi * 8. / sr}; // ~8 Hz whatever the engine rate
   levelCoef = 1. - std::exp(-1. / (0.006 * sr));
   levelInit = false;
@@ -274,18 +276,19 @@ void Engine::process(Real* outL, Real* outR, int n)
     {
       const int m = std::min(Voice::kMaxBlock, need - s);
       for (auto& v : voices) v.render(vc, bufL + s, bufR + s, m);
+      // the line amplifier of the track (Analog Character) carries the sum
+      // of the hits into the mixer channel
+      lineAmp.process(bufL + s, bufR + s, m, vc.analog);
       strip.process(st, bufL + s, bufR + s, m);
     }
-    // level, output coupling capacitor, analog output stage (Analog
-    // Character) and output amplifier at the engine rate: the soft knee is
-    // decimated with the rest instead of folding back
+    // level, output coupling capacitor and output amplifier at the engine
+    // rate: the soft knee is decimated with the rest instead of folding back
     for (int i = 0; i < need; ++i)
     {
       level += levelCoef * (levelTarget - level);
       bufL[i] = dc[0].nextFrame(bufL[i] * level, dcCoeffs);
       bufR[i] = dc[1].nextFrame(bufR[i] * level, dcCoeffs);
     }
-    analogOut.process(bufL, bufR, need, vc.analog, sr);
     for (int i = 0; i < need; ++i)
     {
       bufL[i] = outputStage(bufL[i]);

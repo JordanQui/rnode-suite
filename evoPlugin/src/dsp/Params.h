@@ -207,7 +207,14 @@ constexpr int kSrcMax = 19;
   X(l3Morph, "LFO3 Morph", 0, 100, 0, kNone)                          \
   X(l3Sym, "LFO3 Sym", 0, 100, 50, kNone)                             \
   X(l4Morph, "LFO4 Morph", 0, 100, 0, kNone)                          \
-  X(l4Sym, "LFO4 Sym", 0, 100, 50, kNone)
+  X(l4Sym, "LFO4 Sym", 0, 100, 50, kNone)                             \
+  /* not on the Evolver: key tracking of the tuned feedback (100 = the  \
+     delay follows the played note and the per-note bend, centred on C4) */ \
+  X(fbKey, "Feedback Key Track", 0, 100, 0, kNone)                    \
+  /* not on the Evolver: fixed routing of the MPE slide (CC74), like     \
+     the pressure / breath / foot routings */                            \
+  X(slAmt, "Slide Amount", -99, 99, 0, kNone)                           \
+  X(slDest, "Slide Dest", 0, kDestMax, 0, kDest)
 
 enum ParamId : int
 {

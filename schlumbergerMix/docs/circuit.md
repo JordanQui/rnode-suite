@@ -1,0 +1,77 @@
+# Tranche UPS 5000 · dossier de modélisation
+
+## Identification et provenance
+
+La publicité constructeur de mars 1978 décrit une série modulaire disponible avec 12 ou 16 entrées. Le nom UPS 5000 identifie donc une famille. Le manuel de fader indique les configurations UPS 5124, 5168 et 5248. Une annonce de modules déposés identifie explicitement le couple TME 5310 / TMP 5321. Le numéro de série du châssis, le millésime et l’indice de modification d’un exemplaire précis restent inconnus. [Publicité Enertec, Studio Sound, p. 87](https://www.worldradiohistory.com/Archive-All-Audio/Archive-Studio-Sound/70s/Studio-Sound-1978-03.pdf#page=87) · [Paire de cartes identifiées](https://reverb.com/en-fr/item/49790725-schlumberger-modules-preamp-5310-pair)
+
+| Source | Information utilisable |
+|---|---|
+| Plan constructeur TME 5310 « Préampli correcteur », dessin 30 104 | Entrée 19A/19B, transformateur, positions S4, transistors, alimentation, résistances et condensateurs, réseaux de tonalité, brochages. [Scan lisible](https://medias.audiofanzine.com/img/pictures/normal/4/6/4661271.jpg) |
+| Manuel de service TMP 5321, feuillets 24 784, 24 782, 24 785 et 24 786 | Carte potentiomètre 513 962 commune au TMP 5320, carte indicateur 514 033 spécifique, schémas et nomenclature. [Manuel original](https://archives.doctsf.com/documents/afficher_document.php?num_doc=131550&num_fic=1) |
+| Dépôt GroupDIY | Deux scans sont répertoriés pour la série 5000, dont TME5310.jpg. Le plan 30 104 a été lu sur la copie publique ci-dessus. [Index des schémas](https://groupdiy.com/threads/schlumberger-schematics.75330/) |
+| Texas Instruments / National Semiconductor | LF356 à entrée JFET, produit gain-bande et slew rate typiques, densité de bruit et modèle de simulation. [Fiche LF356](https://www.ti.com/product/LF356) · [Macromodèle SNOM255](https://www.ti.com/lit/zip/snom255) |
+
+La galerie rassemble aussi des façades DIGITEC. Les fréquences du moteur proviennent du cartouche et des légendes du dessin 30 104. La TME 5313 figure séparément dans les inventaires. [Galerie](https://fr.audiofanzine.com/tranche-de-console/schlumberger/UPS-5000/medias/photos/) · [Inventaire de modules](https://reverb.com/en-fi/item/37047998-schlumberger-enertec-ups-5000-console-modules-71-pieces)
+
+## Chemin retenu
+
+1. **Entrée ligne.** Source différentielle équivalente, S11 en phase normale, T1 repéré **SP00405**, réseau secondaire C24 de 470 pF en série avec R111 de 56,2 kΩ. Le schéma indique un écart de niveau de 13 dB entre primaire et secondaire. Le calcul en déduit un rapport effectif de 4,47. L’impédance série de source choisie est de 50 Ω au primaire et se réfléchit au secondaire avec le carré du rapport. Les résistances cuivre et la fuite magnétique restent inconnues.
+2. **Gain ligne.** S4 est fixé sur **0 dB**. Le signal secondaire emprunte R58, le shunt R103/C23, R59 et C2, puis le sommateur inverseur IC1 LF356N. C22 revient de la sortie sur le nœud sélectionné. Les contacts −40 à −70 dB engagent la branche Q1/Q2/Q3 du préampli micro. Cette branche est ouverte sur le trajet retenu. Le gain d’entrée exposé règle le niveau du générateur numérique en amont du primaire. Le réglage interne R77 est supposé en butée A, avec R102 en parallèle sur sa piste.
+3. **Filtres.** IC2 est le suiveur commun aux deux réseaux actifs. C7 et C8 de 100 nF, R118 et R83 restent dans le chemin au repos. Le coupe-bas ajoute des conductances en parallèle pour 40, 80 et 120 Hz. Le coupe-haut commute les résistances autour de C9 de 2,49 nF et C31 de 1 nF, aux positions 6 et 12 kHz. Toutes les branches sont résolues ensemble, avec le chemin résiduel en position hors.
+4. **Graves et aigus.** IC3 partage une contre-réaction avec les deux chaînes de résistances symétriques. Les prises S1 et S3 commutent les échelons de 3 dB et la fréquence de référence, 50/100 Hz et 6/12 kHz. Le calcul conserve les deux condensateurs de 6,8 nF, les deux de 10 nF, C33 de 22 pF et les interactions entre les chaînes. La valeur inscrite est une correction à la fréquence de repère. Le plateau éloigné peut dépasser cette valeur.
+5. **Présence.** S2 sélectionne 0,7 / 1,2 / 2 / 2,8 / 4 / 5,6 kHz et neuf crans de gain. C18 de **2,74 nF** et C17 de **27,4 nF** ont des valeurs différentes. IC4 forme le résonateur actif et attaque l’entrée non-inverseuse d’IC6. Le signal large bande parvient à son entrée inverseuse par C34/R126. C38, la chaîne de niveau, la charge de sortie et C39 participent à la réponse. Le Q résulte des éléments connectés à chaque cran. S8 permet d’écarter ce correcteur.
+6. **Fader et sortie individuelle.** En position passante de S2 sur la carte 513 962, le contact relie L à K et shunte R1. C12 de 22 µF alimente la piste R16 de 5 kΩ. R14 de 150 kΩ charge le curseur. R13 de 560 Ω et C8 de 470 pF précèdent le LF356. La contre-réaction comprend R23 de 3,92 kΩ en parallèle avec C17 de 200 pF, ainsi que R12 de 1,78 kΩ en série avec C7 de 47 µF à la masse. Le point de sortie est A7. Le détecteur surveille le niveau en dérivation. Son courant de prélèvement, les contacts de télécommande et la préécoute sont omis.
+
+Les références R/C sont locales à chaque carte. La frontière entre cartes utilise une source de Thévenin de 50 Ω et une charge fixe de 5,05 kΩ pour le calcul de C39. Le TMP calcule ensuite la charge du curseur selon sa position. Le modèle néglige la réflexion exacte de cette impédance complexe vers IC6. Dans la voie corrigée, C32 et C11 sont réduits à leur équivalent série. En position S8 hors, C32 garde son état de liaison avec une charge approchée. Les fuites de commutateur, branches de préécoute et résistances de rappel près de S8 sont négligées.
+
+## Niveaux et non-linéarités
+
+Le dessin TME indique ±18 V au connecteur, ±15 V après régulation et environ ±14,3 V aux rails locaux C/D. Le fader est alimenté en ±15 V. Pour la position dessinée, les annotations donnent environ −9,8 dB en sortie d’IC1, −10 dB sur les relais de niveau suivants et −20 dB à l’entrée du LF356 du fader. Le manuel TMP décrit une indication de surcharge à +10 dB, sensible aux alternances négatives. Ce seuil est celui du voyant. La référence absolue du « dB » de ces dessins demande confirmation par une notice de niveaux ou une mesure.
+
+**Alignement Airnode choisi.** Un sinus de crête −18 dBFS représente 0 dBu au primaire, soit 0,775 V efficaces. Au TMP, le repère interne −10 dB est interprété comme −10 dBu. La constante de conversion de retour vaut 2,753 V crête par unité numérique. Le point de fader 0 dB est calculé en inversant le diviseur chargé en milieu de bande. Le module conserve la petite perte d’insertion calculée en amont. L’amplitude peut dépasser 1 en virgule flottante.
+
+La tension de sortie disponible est estimée à ±13 V pour un LF356 sous ±15 V, avec une excursion réduite à ±12,3 V pour IC1. La première valeur représente environ +21,5 dBu pour un sinus. La marge de 31,5 dB correspondante au-dessus du repère interne −10 dBu concerne cet étage isolé et cette hypothèse de charge. L’écrêtage de la tranche dépend des corrections, de la fréquence et de l’étage sollicité. [Données LF356](https://www.ti.com/product/LF356)
+
+Le solveur utilise un gain ouvert de 200 000 et un produit gain-bande de 5 MHz pour les amplis de la TME. Quand une sortie atteint sa limite, il recalcule les tensions et les charges des condensateurs avec la contrainte de rail. IC4 et IC6 peuvent saturer simultanément. Pour le TMP, la réduction du courant de compensation reprend le terme cubique F1 et C3 du macromodèle National. Elle agit sur la **dérivée de tension**, avec résolution implicite, slew rate typique de 12 V/µs et limitation finale en tension. Le gain de bruit de cet étage est approximé par sa valeur de milieu de bande pour le calcul du pôle dominant.
+
+Le bruit optionnel injecte des sources indépendantes de 12 nV/√Hz aux entrées différentielles des cinq LF356 de la TME et à celui du fader. Le code suit IC1, IC2, IC3, IC4 et IC6 sur la TME, puis IC2 du TMP. Les états du circuit filtrent le bruit. Les sources sont blanches, avec des tirages uniformes normalisés en variance. Le spectre 1/f, le bruit thermique des résistances, le bruit de courant, les ronflements et le vieillissement demandent une caractérisation. La variation disponible porte sur C12 du TMP, avec une dispersion uniforme hypothétique de ±5 % par canal.
+
+## Calcul temps réel
+
+Le moteur s’inspire du solveur de référence de `emsSynth/src/dsp/circuit/Circuit.h` et de la convention de travail en volts de `masterFX/src/dsp/Circuits.h`. Les schémas, étages non linéaires et constantes de ces instruments restent spécifiques à leurs appareils.
+
+Une analyse nodale avec intégration trapézoïdale élimine les tensions internes à chaque configuration. Les colonnes de sensibilité des amplis permettent de réimposer les limites de tension. Le chemin par échantillon met à jour des matrices d’état de dimensions fixes en double précision. Le fader utilise une réduction analytique du diviseur chargé. Les changements de commutateurs conservent les historiques puis passent en fondu sur 5 ms. Les demandes supplémentaires reçues pendant un fondu sont coalescées. Le gain, la position électrique du fader, le bruit, les variations et le bypass sont lissés. La loi mécanique de course reste à relever.
+
+Les WDF seraient adaptés aux branches passives, mais les boucles partagées IC3 et IC4/IC6 nécessitent aussi une résolution multiport. Le calcul nodal donne ici directement les interactions. L’ADAA sur une courbe statique ne représente ni les charges ni la limitation de courant de compensation. Sous 88,2 kHz, la partie circuit est traitée à 2× avec deux demi-bandes FIR à phase linéaire et 63 échantillons de latence hôte. De 88,2 à 192 kHz, elle tourne en natif et la latence déclarée est nulle. L’alignement du bypass est identique. Les tailles constantes des boucles permettent la vectorisation du compilateur sur ARM64. Les mesures CPU portent sur l’exécutable natif Apple Silicon.
+
+La configuration et le traitement emploient des tableaux de taille fixe. Le rappel audio lit des paramètres atomiques dans l’adaptateur JUCE. Les changements de commutateurs nécessitent une petite factorisation à pivot sur la pile et, pendant 5 ms, deux chemins de correction. Ce surcoût transitoire est distinct du benchmark à réglages fixes.
+
+## Preuves et limites
+
+- Le banc spectral utilise des sinusoïdes cohérentes, une réponse impulsionnelle complexe, un échelon et les couples de tons 19/20 kHz. Il couvre toutes les positions de fréquence et de gain, le bruit intégré de 20 Hz à 20 kHz, et une raie de repliement identifiée. Le plancher numérique de rendu borne l’interprétation des très faibles raies. Le repliement des autres produits peut différer. [Mesures](measurements.csv)
+- Le fichier ngspice décrit indépendamment les connexions et les composants. La comparaison distingue l’erreur numérique après transformation bilinéaire et l’écart à fréquence physique identique. Sur 130 fréquences de 20 Hz à 20 kHz, le second donne au neutre jusqu’à 0,29 dB / 15,6° à 44,1 kHz et 0,067 dB / 2,7° à 192 kHz. Au neutre, remplacer les amplis de la référence continue par les macromodèles National change la réponse à 20 kHz d’environ −0,011 dB. Ce contrôle est effectué en petit signal. [Résultats et comparaison constructeur](spice-check.txt)
+- À 96 kHz et commandes neutres, les réponses à 20 Hz, 1 kHz et 20 kHz sont respectivement −0,66 dB, −0,30 dB et −0,90 dB. La phase de la tranche vaut environ +76°, −2,2° et −83°. Le bruit calculé atteint environ −110 dBFS RMS entre 20 Hz et 20 kHz. Ce sont des résultats du modèle avec l’alignement choisi.
+- Le benchmark en série utilise des blocs de 128 échantillons, cinq essais de 0,25 seconde audio environ, sur MacBook Air Apple M2, compilation Release. Il publie le temps CPU du processus rapporté au temps audio, le temps écoulé et le 99e centile du temps de rappel. La colonne `noise_and_cuts=1` active les variations, les deux coupes et les gains +3/−3/+3 dB. Le benchmark inclut les copies de tampons et la lecture d’un échantillon de contrôle. [Mesures pour 1, 16, 24 et 32 tranches stéréo](cpu.csv)
+
+## Mesures matérielles déterminantes
+
+1. Relever châssis, indices des deux cartes, câblage du sélecteur ligne, rapport et polarité du SP00405, position de R77 et excursion réelle du fader. Mesurer l’impédance primaire complexe avec deux impédances source connues. L’inductance primaire, les résistances cuivre, le couplage et la fuite conditionnent les extrémités du spectre.
+2. Sur un sinus de niveau connu en dBu, relever les amplitudes au primaire, à IC1, IC2, IC3, IC4, IC6, A12 et A7. Enregistrer la première compression à 0,1 puis 1 dB, les crêtes positives et négatives, la récupération après surcharge, la dérive du point de repos et le niveau au voyant. Ces mesures déterminent l’alignement, l’asymétrie et les réserves réelles.
+3. Balayer les fréquences à plusieurs flux au primaire. À tension constante, le flux croît lorsque la fréquence baisse. Un essai avec prémagnétisation et polarité inversée aiderait à séparer hystérésis, perte et saturation du noyau. T1 est actuellement un transformateur idéal avec charge secondaire et impédance réfléchie. La courbe B-H, la rémanence et les harmoniques paires réelles restent ouvertes.
+4. Capturer les réponses complexes en position hors, au neutre, pour chaque cran isolé puis en corrections combinées, avec les mêmes source et charge. Publier les centres, Q, phases, asymétries boost/cut et temps de retour pour plusieurs positions de fader. Les relevés permettent d’identifier la charge effective entre cartes et la dispersion.
+5. Mesurer THD par harmonique et IMD selon fréquence et amplitude, ainsi que le bruit avec entrée terminée, EQ en/hors et fader à différentes positions. Pour la comparaison d’écoute, compenser la latence et égaliser les niveaux avant l’ABX. Aucun enregistrement de référence d’une tranche identifiée n’était disponible dans le projet.
+
+## Résultat d’exploitation sur la machine de test
+
+| Tranches stéréo | 96 kHz neutre | 96 kHz avec bruit et corrections | 192 kHz neutre | 192 kHz avec bruit et corrections |
+|---:|---:|---:|---:|---:|
+| 1 | 1,0 % | 1,2 % | 2,0 % | 2,4 % |
+| 16 | 15,8 % | 19,8 % | 31,6 % | 39,7 % |
+| 24 | 24,2 % | 29,7 % | 47,4 % | 58,0 % |
+| 32 | 31,6 % | 39,4 % | 62,5 % | 77,3 % |
+
+Ces pourcentages utilisent le temps CPU médian d’un traitement en série, rapporté à un cœur. À 32 tranches et 192 kHz avec bruit et corrections, le 99e centile atteint 644 µs pour un bloc disponible de 667 µs. Cette configuration laisse peu de marge pour les instruments sur le même thread. La charge d’une session Airnode complète et l’automation simultanée de toutes les tranches restent à mesurer.
+
+Le test de repliement applique un sinus voisin de 0,21 fois la fréquence d’échantillonnage, avec 24 dB de gain supplémentaire. La troisième harmonique repliée se trouve à −106 dBc à 44,1 kHz, −21 dBc à 96 kHz et −32 dBc à 192 kHz. Les deux dernières raies sont au-dessus de 20 kHz. Ces chiffres quantifient une forte surcharge et ne résument pas l’aliasing de tous les signaux.
+
+La suite CTest comprend le contrat temps réel, les mesures spectrales, la référence ngspice et le chargement du VST3 par un hôte. La validation Apple utilise `auval -v aufx Sc51 Rnod`. Les sources du mixeur hôte Airnode n’ont pas été identifiées dans cet espace de travail. Le point d’intégration est l’API `ChannelStrip` et les deux inserts sont utilisables directement en station audio.

@@ -63,6 +63,15 @@ Son d'init : TIMBRE fait balayer les deux oscillateurs (+40 %), PRESSURE ouvre l
 Modes de jeu : Poly, MPE (canal 1 = maître, plage MPE réglable) et Mono (glide, legato), jusqu'à
 16 voix. L'arpégiateur est désactivé en MPE.
 
+## Mémoire de l'étage analogique
+
+Le mélangeur est couplé au filtre par un condensateur (1 µF dans 47 kΩ, valeurs supposées) : un son
+fort ou saturé y laisse une charge qui décale le point de travail du filtre, puis revient en 47 ms.
+L'ancienne EQ de sortie d'evoPlugin (+0,6 dB vers 90 Hz, −1 dB au-dessus de 14 kHz) est retirée :
+aucun circuit ne la justifiait. Mesuré sur les 19 programmes à Analog 100, par rapport à avant :
+niveau −0,46 à +0,01 dB, CPU +0,4 % ; Analog 0 identique au bit près (`ppg_warmbench cpu|hash|level`).
+L'*Analog Character* est toujours à 100, sans potard ni automation ; « Analog 0 » n'existe que dans le moteur, pour les mesures.
+
 ## Effets, accordage, presets
 
 - Chorus Juno (I, II, I+II, repris d'evoPlugin), delay ping-pong, reverb FDN, étage de sortie.

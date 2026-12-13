@@ -1,0 +1,5 @@
+* inamp bench
+.include ../circuits/inamp.cir
+Vhi hi 0 0
+Rmic mic 0 1e9
+.end

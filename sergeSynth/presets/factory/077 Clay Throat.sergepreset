@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<SergePreset name="Clay Throat" version="1">
+  <Param id="ntoAFreq" value="0"/>
+  <Param id="ntoAFine" value="0"/>
+  <Param id="ntoAVcF" value="0"/>
+  <Param id="ntoAFm" value="0"/>
+  <Param id="ntoAWave" value="4"/>
+  <Param id="ntoAVcW" value="0"/>
+  <Param id="ntoAPort" value="0"/>
+  <Param id="ntoBFreq" value="0"/>
+  <Param id="ntoBFine" value="0"/>
+  <Param id="ntoBVcF" value="0"/>
+  <Param id="ntoBFm" value="0"/>
+  <Param id="ntoBWave" value="4"/>
+  <Param id="ntoBVcW" value="0"/>
+  <Param id="ntoBPort" value="0"/>
+  <Param id="dsg1Rise" value="3.6"/>
+  <Param id="dsg1Fall" value="5.6"/>
+  <Param id="dsg1Vc" value="0"/>
+  <Param id="dsg1Dest" value="1"/>
+  <Param id="dsg2Rise" value="0"/>
+  <Param id="dsg2Fall" value="7.2"/>
+  <Param id="dsg2Vc" value="0"/>
+  <Param id="dsg2Dest" value="1"/>
+  <Param id="dtg1Rise" value="1"/>
+  <Param id="dtg1Fall" value="5"/>
+  <Param id="dtg1Vc" value="0"/>
+  <Param id="dtg2Rise" value="1"/>
+  <Param id="dtg2Fall" value="5"/>
+  <Param id="dtg2Vc" value="0"/>
+  <Param id="ssgSmR" value="6"/>
+  <Param id="ssgSmV" value="0"/>
+  <Param id="ssgStR" value="10"/>
+  <Param id="ssgStV" value="0"/>
+  <Param id="rndRate" value="5"/>
+  <Param id="rndVc" value="0"/>
+  <Param id="vcmTGain" value="5"/>
+  <Param id="vcmTMode" value="1"/>
+  <Param id="vcmMFold" value="3"/>
+  <Param id="vcmBAmt" value="5"/>
+  <Param id="vcfAFreq" value="3.5"/>
+  <Param id="vcfAGain" value="4"/>
+  <Param id="vcfAVcF" value="0"/>
+  <Param id="vcfAQ" value="3.4"/>
+  <Param id="vcfARng" value="0"/>
+  <Param id="vcfBFreq" value="4.8"/>
+  <Param id="vcfBGain" value="8"/>
+  <Param id="vcfBVcF" value="0.3"/>
+  <Param id="vcfBQ" value="2.6"/>
+  <Param id="vcfBRng" value="0"/>
+  <Param id="reqB0" value="0"/>
+  <Param id="reqB1" value="0"/>
+  <Param id="reqB2" value="0"/>
+  <Param id="reqB3" value="0"/>
+  <Param id="reqB4" value="0"/>
+  <Param id="reqB5" value="0"/>
+  <Param id="reqB6" value="0"/>
+  <Param id="reqB7" value="0"/>
+  <Param id="reqB8" value="0"/>
+  <Param id="reqB9" value="0"/>
+  <Param id="reqLvl" value="7"/>
+  <Param id="ringBal" value="10"/>
+  <Param id="vca1Gain" value="-2.4"/>
+  <Param id="vca2Gain" value="0"/>
+  <Param id="uapG1" value="0"/>
+  <Param id="uapG2" value="0"/>
+  <Param id="uapPan" value="0"/>
+  <Param id="com1Th" value="2"/>
+  <Param id="com2Th" value="2"/>
+  <Param id="prc1A" value="0.4"/>
+  <Param id="prc1B" value="1"/>
+  <Param id="prc1Off" value="1.6"/>
+  <Param id="prc2A" value="1"/>
+  <Param id="prc2B" value="1"/>
+  <Param id="prc2Off" value="0"/>
+  <Param id="prc3A" value="1"/>
+  <Param id="prc3B" value="1"/>
+  <Param id="prc3Off" value="0"/>
+  <Param id="mix1A" value="7"/>
+  <Param id="mix1B" value="7"/>
+  <Param id="mix1C" value="7"/>
+  <Param id="mix1D" value="7"/>
+  <Param id="mix2A" value="7"/>
+  <Param id="mix2B" value="7"/>
+  <Param id="mix2C" value="7"/>
+  <Param id="mix2D" value="7"/>
+  <Param id="volume" value="71.5"/>
+  <Param id="bendRange" value="2"/>
+  <Param id="keyOctave" value="0"/>
+  <Cable from="key.TRIG" to="dsg1.TRIG" amount="1"/>
+  <Cable from="key.TRIG" to="dsg2.TRIG" amount="1"/>
+  <Cable from="key.TRIG" to="vcfA.TRIG" amount="1"/>
+  <Cable from="key.PITCH" to="vcfA.1V/OCT" amount="1"/>
+  <Cable from="key.PITCH" to="vcfB.1V/OCT" amount="0.5"/>
+  <Cable from="vcfA.HIGH" to="vcmT.IN" amount="1"/>
+  <Cable from="vcmT.OUT" to="vcfB.IN" amount="1"/>
+  <Cable from="dsg1.OUT" to="vcfB.VC F" amount="1"/>
+  <Cable from="dsg1.OUT" to="vcfB.VC Q" amount="-0.3"/>
+  <Cable from="key.WHEEL" to="vcfB.VC F" amount="1"/>
+  <Cable from="key.WHEEL" to="vcfB.VC Q" amount="0.25"/>
+  <Cable from="key.WHEEL" to="prc1.A" amount="1"/>
+  <Cable from="prc1.OUT" to="vcmT.VC" amount="1"/>
+  <Cable from="rnd.WHITE" to="vca2.IN" amount="1"/>
+  <Cable from="key.TOUCH" to="vca2.VC" amount="1"/>
+  <Cable from="vca2.OUT" to="vcfA.IN" amount="1"/>
+  <Cable from="vcfB.BAND" to="mix1.1" amount="1"/>
+  <Cable from="vcfA.LOW" to="mix1.2" amount="1"/>
+  <Cable from="dsg2.OUT" to="pkt.A" amount="1"/>
+  <Cable from="key.TOUCH" to="pkt.B" amount="0.8"/>
+  <Cable from="pkt.PEAK" to="vca1.VC" amount="1"/>
+  <Cable from="mix1.OUT" to="vca1.IN" amount="1"/>
+  <Cable from="key.VEL" to="vca1.VC" amount="0.3"/>
+  <Cable from="vca1.OUT" to="out.BOTH" amount="1"/>
+</SergePreset>

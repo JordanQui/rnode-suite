@@ -24,6 +24,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SnareProcessor::createLayout
   juce::AudioProcessorValueTreeState::ParameterLayout layout;
   for (const auto& d : snr::paramDefs())
   {
+    // always fully analog: the engine keeps the default (100), no host parameter
+    if (&d == &snr::paramDefs()[size_t(snr::analog)]) continue;
     const snr::ParamDef def = d;
     if (d.isChoice())
     {

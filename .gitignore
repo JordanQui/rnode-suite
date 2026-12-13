@@ -21,3 +21,6 @@ evoPlugin/assets/
 # stray test renders (WAV without extension)
 kickSynth/x
 snareSynth/x
+
+# Sequential service documents: licensed for repair only, never publish
+evoPlugin/Evolver Desktop Service Documentation/

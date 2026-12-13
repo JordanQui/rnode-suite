@@ -121,7 +121,7 @@ constexpr int kNumDivs = 16; // tempo divisions (LFO sync, arpeggiator)
   X(oversampling, "Oversampling", 0, 2, 1, kChoice, true)              \
   X(volume, "Volume", 0, 100, 75, kPercent, false)                     \
   /* analog character of evoPlugin (tolerances, asymmetric mixer / VCA, \
-     output stage): 50 nominal, 0 = ideal circuit */                    \
+     output stage): always 100, not a host parameter */                    \
   X(analog, "Analog Character", 0, 100, 100, kPercent, false)
 
 enum ParamId : int

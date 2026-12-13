@@ -10,14 +10,14 @@ constexpr int kCheek = 24;
 constexpr int kHeaderH = 98;
 constexpr int kRowY = 104;
 
-// components side by side in r (nullptr = empty cell)
-void across(Rectangle<int> r, const std::vector<Component*>& items, int pad = 0)
+// components side by side in r (nullptr = empty cell), knobs capped in size
+void across(Rectangle<int> r, const std::vector<Component*>& items, int maxW = 86, int maxH = 104)
 {
   const int w = r.getWidth() / std::max(1, int(items.size()));
   for (auto* c : items)
   {
     auto cell = r.removeFromLeft(w);
-    if (c != nullptr) c->setBounds(cell.reduced(pad, 0));
+    if (c != nullptr) c->setBounds(cell.withSizeKeepingCentre(std::min(cell.getWidth(), maxW), std::min(cell.getHeight(), maxH)));
   }
 }
 } // namespace
@@ -105,7 +105,7 @@ String D1kEditor::idleLine2() const
   for (int v = 0; v < 3; ++v)
   {
     const float hz = ui.live.ringHz[size_t(v)].load();
-    s << String(hz, hz < 100.f ? 1 : 0) << (v < 2 ? " / " : " Hz");
+    s << (hz < 100.f ? String(hz, 1) : String(juce::roundToInt(hz))) << (v < 2 ? " / " : " Hz");
   }
   return s + "   B+ " + String(ui.live.supply.load(), 1) + " V";
 }
@@ -406,8 +406,9 @@ void D1kEditor::buildPanel()
       auto top = r.removeFromTop(r.getHeight() / 2);
       across(top, {dr, ou});
       auto bottom = r;
-      ds->setBounds(bottom.removeFromLeft(bottom.getWidth() / 2));
-      dg->setBounds(bottom.reduced(4, 6));
+      across(bottom.removeFromLeft(bottom.getWidth() / 2), {ds});
+      dg->setBounds(bottom.reduced(4, 10).withSizeKeepingCentre(std::min(bottom.getWidth() - 8, 110),
+                                                                 std::min(bottom.getHeight() - 20, 120)));
     };
     place(mix, 4);
   }

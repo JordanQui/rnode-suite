@@ -10,6 +10,7 @@
 
 #include "Analog.h"
 #include "Effects.h"
+#include "LineAmp.h"
 #include "Params.h"
 #include "SampleData.h"
 #include "Voice.h"
@@ -100,6 +101,7 @@ private:
 
   float mixL[kChunk]{}, mixR[kChunk]{};
   DcBlocker dcL, dcR;
+  LineAmp lineAmp; // line output amplifier (always on)
   float volSm = 0.f;
   int scopeDecim = 0, publishCount = 0;
 };

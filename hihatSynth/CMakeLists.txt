@@ -64,7 +64,10 @@ target_compile_options(madronadsp PRIVATE -w)
 set_target_properties(madronadsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # ---------------------------------------------------------------------------
+juce_add_binary_data(ride_bank NAMESPACE RideBank SOURCES assets/IstanbulRide.bin)
+
 set(HHT_DSP
+    src/dsp/AdditiveRide.cpp
     src/dsp/Params.cpp
     src/dsp/Catalog.cpp
     src/dsp/HatModels.cpp
@@ -79,6 +82,7 @@ set(HHT_APP
     src/ui/RnodeUi.cpp
     src/ui/HatWidgets.cpp)
 
+option(HHT_INSTALL_AFTER_BUILD "Install plugin bundles after linking" ON)
 juce_add_plugin(HihatSynth
     COMPANY_NAME "RNODE"
     PLUGIN_MANUFACTURER_CODE Rnod
@@ -90,7 +94,7 @@ juce_add_plugin(HihatSynth
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-    COPY_PLUGIN_AFTER_BUILD TRUE
+    COPY_PLUGIN_AFTER_BUILD ${HHT_INSTALL_AFTER_BUILD}
     VST3_CATEGORIES Instrument Synth Drum)
 
 target_sources(HihatSynth PRIVATE ${HHT_APP} ${HHT_DSP})
@@ -102,6 +106,7 @@ target_compile_definitions(HihatSynth PUBLIC
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(HihatSynth
     PRIVATE
+        ride_bank
         mi_braids
         mi_plaits
         madronadsp
@@ -116,14 +121,15 @@ target_link_libraries(HihatSynth
 # Offline renderer: plays an engine / a factory sound to WAV (no JUCE)
 add_executable(hht_render tools/render.cpp ${HHT_DSP})
 target_include_directories(hht_render PRIVATE src)
-target_link_libraries(hht_render PRIVATE mi_braids mi_plaits madronadsp)
+target_link_libraries(hht_render PRIVATE ride_bank mi_braids mi_plaits madronadsp juce::juce_dsp)
+target_compile_definitions(hht_render PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 
 # Editor snapshot (renders the UI to PNG without a host)
 juce_add_console_app(hht_snapshot PRODUCT_NAME "hht_snapshot")
 target_sources(hht_snapshot PRIVATE tools/snapshot.cpp ${HHT_APP} ${HHT_DSP})
 target_include_directories(hht_snapshot PRIVATE src)
 target_compile_definitions(hht_snapshot PRIVATE JucePlugin_Name="HihatSynth" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
-target_link_libraries(hht_snapshot PRIVATE mi_braids mi_plaits madronadsp juce::juce_audio_utils juce::juce_dsp
+target_link_libraries(hht_snapshot PRIVATE ride_bank mi_braids mi_plaits madronadsp juce::juce_audio_utils juce::juce_dsp
     juce::juce_recommended_config_flags)
 
 # Processor self test: presets, program change, state, MIDI playing, engines
@@ -131,5 +137,13 @@ juce_add_console_app(hht_selftest PRODUCT_NAME "hht_selftest")
 target_sources(hht_selftest PRIVATE tools/selftest.cpp ${HHT_APP} ${HHT_DSP})
 target_include_directories(hht_selftest PRIVATE src)
 target_compile_definitions(hht_selftest PRIVATE JucePlugin_Name="HihatSynth" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
-target_link_libraries(hht_selftest PRIVATE mi_braids mi_plaits madronadsp juce::juce_audio_utils juce::juce_dsp
+target_link_libraries(hht_selftest PRIVATE ride_bank mi_braids mi_plaits madronadsp juce::juce_audio_utils juce::juce_dsp
     juce::juce_recommended_config_flags)
+
+# Analog warmth bench: CPU per factory sound (average / worst block),
+# checksums for bit-exact comparisons, raw renders for A/B measurements,
+# checks of the line amplifier
+add_executable(hht_warmbench tools/warmbench.cpp ${HHT_DSP})
+target_include_directories(hht_warmbench PRIVATE src)
+target_link_libraries(hht_warmbench PRIVATE ride_bank mi_braids mi_plaits madronadsp juce::juce_dsp)
+target_compile_definitions(hht_warmbench PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)

@@ -70,7 +70,10 @@ void Engine::reset()
   chorusLfoR = SinOscK{};
   dc[0].clear();
   dc[1].clear();
-  analogOut.reset();
+  ampDc[0].clear();
+  ampDc[1].clear();
+  lineAmp.setRate(kSR);
+  lineAmp.reset();
   resampler.reset();
   blockPos = kB;
   levelInit = false;
@@ -385,7 +388,10 @@ void Engine::renderBlock(Real* L, Real* R)
     }
   }
 
-  // level, output coupling capacitor, analog output stage, output amplifier
+  // level, coupling capacitor, line amplifier (analog character), output
+  // amplifier. OUTPUT comes first: it is the gain trim of the SynthDefs, whose
+  // levels differ by more than 20 dB (the hot ones have presets trimmed down),
+  // so it sets the drive of the line amplifier.
   const Real o = p[output] / 10.;
   const Real levelTarget = o * o * 2.0;
   if (!levelInit)
@@ -399,7 +405,22 @@ void Engine::renderBlock(Real* L, Real* R)
     L[i] = dc[0].nextFrame(L[i] * level, dcCoeffs);
     R[i] = dc[1].nextFrame(R[i] * level, dcCoeffs);
   }
-  analogOut.process(L, R, kB, an, kSR);
+  if (an > 0.)
+  {
+    lineAmp.process(L, R, kB, an);
+    // output capacitor of the amplifier (its asymmetry rectifies), ~8 Hz
+    for (int i = 0; i < kB; ++i)
+    {
+      L[i] = ampDc[0].nextFrame(L[i], ampDcCoeffs);
+      R[i] = ampDc[1].nextFrame(R[i], ampDcCoeffs);
+    }
+  }
+  else
+  {
+    lineAmp.reset();
+    ampDc[0].clear();
+    ampDc[1].clear();
+  }
   Real peak = 0.;
   for (int i = 0; i < kB; ++i)
   {

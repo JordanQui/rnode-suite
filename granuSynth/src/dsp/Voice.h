@@ -134,6 +134,7 @@ private:
   double tol[2]{1.0, 1.0};
   ac::Tolerances acTol;       // analog character of this voice
   ac::AsymStage acMix[2], acVca[2];
+  double mixCap[2]{}; // charge of the coupling capacitors in front of the filters (see render)
   double lastRes = 0.0, lastDrive = 0.0, lastEnv = 0.0;
   bool started = false;
 

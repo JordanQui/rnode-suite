@@ -112,7 +112,6 @@ private:
   StereoDelay delay;
   FdnReverb reverb;
   DcBlocker dcL, dcR;
-  ac::AnalogOutput analogOut; // analog character: output stage
   int resoKey = 48; // root key of the Resochord (last note)
   std::array<float, 128> tuningTable{};
   float volSm = 0.f;

@@ -91,6 +91,7 @@ void Voice::reset()
     S.pls.init();
     S.clip.reset();
     S.ota.reset();
+    S.mixCap = 0.f;
     S.svf.reset();
     S.cvCut.reset(0.f);
     S.cvLvl.reset(0.f);
@@ -229,6 +230,15 @@ bool Voice::renderSection(const VoiceCtx& c, int s, float* out, int n, float dt)
   const float lvlNoise = vintage * 0.0012f;
   // control rate targets, ramped over the block (no staircase on fast curves)
   if (S.oct < -50.f) S.oct = oct;
+  // Coupling capacitor in front of the filter input (hypothesis: 1 uF into
+  // the ~47 k input network, 3.4 Hz). The mixer stage is slightly asymmetric
+  // (and the drive clips), so a loud or driven section carries a DC part
+  // that follows its level; the capacitor charges to it and the filter's
+  // transconductors work around a shifted operating point, which comes back
+  // with the 47 ms of the RC: level-dependent bias memory. Analog 0: none.
+  const bool capOn = an > 0.f;
+  const float capW = 1.f - std::exp(-kTwoPi * 3.39f / sr);
+  if (!capOn) S.mixCap = 0.f;
 
   const float inv = 1.f / float(n);
   for (int i = 0; i < n; ++i)
@@ -257,6 +267,11 @@ bool Voice::renderSection(const VoiceCtx& c, int s, float* out, int n, float dt)
       const float wet = S.drive + (driveWet - S.drive) * t;
       const float gain = S.driveGain + (driveGain - S.driveGain) * t;
       x += wet * (0.8f * S.clip.process(x * gain) - x);
+    }
+    if (capOn)
+    {
+      x -= S.mixCap;
+      S.mixCap += capW * x;
     }
 
     const float hz = std::exp2(S.cvCut.process(S.oct + (oct - S.oct) * t, 0.f, cutNoise, cvLp));

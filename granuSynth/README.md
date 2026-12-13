@@ -85,8 +85,15 @@ TIMBRE (Y, CC74), RANDOM. Colonnes = destinations : POS, SPRAY, SCAN, SIZE, RATE
 Par voix, suréchantillonné 1x / 2x / 4x (OVERSAMPLE) : drive à saturation ADAA, filtre OTA
 24 / 12 dB ou SVF passe-bande / passe-haut sur une CV de coupure bruitée (CV NOISE), VCA sur
 une CV quantifiée, tolérances différentes entre voix et entre gauche / droite, dérive de
-hauteur (DRIFT). Puis delay ping-pong, reverb FDN et l'étage de sortie d'evoPlugin. Le son ne
-sort que sous gate MIDI.
+hauteur (DRIFT). Puis delay ping-pong, reverb FDN et l'écrêtage doux de sortie. Le son ne sort que
+sous gate MIDI.
+
+Le mélangeur est couplé au filtre par un condensateur (1 µF dans 47 kΩ, valeurs supposées) : un son
+fort ou saturé y laisse une charge qui décale le point de travail du filtre, puis revient en 47 ms.
+L'ancienne EQ de sortie d'evoPlugin (+0,6 dB vers 90 Hz, −1 dB au-dessus de 14 kHz) est retirée :
+aucun circuit ne la justifiait. Analog 0 est identique au
+bit près ; CPU +0,3 à +1,7 % à Analog 100 (`granu_warmbench cpu|hash|level`).
+L'*Analog Character* est toujours à 100, sans potard ni automation ; « Analog 0 » n'existe que dans le moteur, pour les mesures.
 
 Microtuning comme evoPlugin / metaSynth (gammes historiques, EDO, Scala, MTS-ESP).
 

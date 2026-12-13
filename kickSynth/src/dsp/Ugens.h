@@ -103,6 +103,23 @@ inline real curveShape(real pos, real c)
   if (std::abs(c) < real(0.001)) return pos;
   return (1 - std::exp(c * pos)) / (1 - std::exp(c));
 }
+// the same with exp(c) computed once per curve (identical values)
+struct CurveCache
+{
+  real c = 0, denom = 1;
+  bool valid = false;
+  real shape(real pos, real curve)
+  {
+    if (std::abs(curve) < real(0.001)) return pos;
+    if (!valid || std::abs(curve - c) > 0)
+    {
+      c = curve;
+      denom = 1 - std::exp(curve);
+      valid = true;
+    }
+    return (1 - std::exp(curve * pos)) / denom;
+  }
+};
 
 // EnvGen.ar(Env.perc(atk, dec, 1, curve)), started at the hit, not gated.
 // The times are read every block (live), the segment keeps its progress.
@@ -122,7 +139,7 @@ public:
       if (atk <= 0) stage = 1; // no attack: the first sample is the peak
       else
       {
-        const real v = curveShape(pos, curve);
+        const real v = cache.shape(pos, curve);
         pos += dt / atk;
         if (pos >= 1)
         {
@@ -134,7 +151,7 @@ public:
     }
     if (stage == 1)
     {
-      const real v = 1 - curveShape(pos, curve);
+      const real v = 1 - cache.shape(pos, curve);
       pos += dt / std::max(dec, real(1e-6));
       if (pos >= 1)
       {
@@ -149,6 +166,7 @@ public:
 private:
   int stage = 0;
   real pos = 0;
+  CurveCache cache;
 };
 
 // EnvGen.ar(Env.asr(0, 1, release, curve), gate): 1 while the gate is open,
@@ -176,7 +194,7 @@ public:
     if (stage == 0) return 1;
     if (stage == 1)
     {
-      const real v = 1 - curveShape(pos, curve);
+      const real v = 1 - cache.shape(pos, curve);
       pos += dt / std::max(rel, real(1e-5));
       if (pos >= 1) stage = 2;
       return v;
@@ -187,6 +205,7 @@ public:
 private:
   int stage = 0;
   real pos = 0;
+  CurveCache cache;
 };
 
 // ---------------------------------------------------------------------------
@@ -299,11 +318,25 @@ struct LagUD
   real y = 0;
   real next(real x, real up, real down, real sr)
   {
-    const real t = x > y ? up : down;
-    const real c = std::exp(kLog001 / (std::max(t, real(1e-5)) * sr));
-    y = x + c * (y - x);
+    const bool rising = x > y;
+    const real t = rising ? up : down;
+    Coef& k = coef[rising ? 0 : 1];
+    if (!k.valid || std::abs(k.t - t) > 0 || std::abs(k.sr - sr) > 0)
+    {
+      k = {t, sr, std::exp(kLog001 / (std::max(t, real(1e-5)) * sr)), true};
+    }
+    y = x + k.c * (y - x);
     return y;
   }
+
+private:
+  // exp() once per time / rate instead of every sample (identical values)
+  struct Coef
+  {
+    real t = 0, sr = 0, c = 0;
+    bool valid = false;
+  };
+  Coef coef[2];
 };
 
 // DC blocker (output coupling capacitor): y = x - x1 + R y1

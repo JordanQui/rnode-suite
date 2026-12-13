@@ -35,6 +35,7 @@
 
 #include "AnalogCharacter.h"
 #include "Distortion.h"
+#include "LineAmp.h"
 #include "MLDSPFilters.h"
 #include "Params.h"
 #include "Resampler.h"
@@ -148,7 +149,9 @@ private:
   bool levelInit = false;
   ml::DCBlocker<Real> dc[2];
   ml::DCBlocker<Real>::Coeffs dcCoeffs{0.999};
-  ac::AnalogOutput analogOut;
+  LineAmp lineAmp; // line output amplifier (Analog Character)
+  ml::DCBlocker<Real> ampDc[2]; // and its output capacitor
+  ml::DCBlocker<Real>::Coeffs ampDcCoeffs{0.9995};
   Resampler resampler;
   Real blockL[kB]{}, blockR[kB]{};
   int blockPos = kB;

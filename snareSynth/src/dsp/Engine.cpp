@@ -37,6 +37,7 @@ void Engine::prepare(double sampleRate)
   // 2x -> 1x: 95 taps, ~90 dB stop band. 4x -> 2x: 23 taps.
   for (auto* d : {&decLongL, &decLongR}) d->design(47, 9.0);
   for (auto* d : {&decShortL, &decShortR}) d->design(11, 8.0);
+  haas.allocate(double(hostSr) * double(kMaxOversampling));
   osIndex = -1;
   applyOversampling(pi(oversampling));
 }
@@ -53,6 +54,9 @@ void Engine::applyOversampling(int index)
   dcL.reset();
   dcR.reset();
   dist.setRate(sr);
+  lineAmp.setRate(sr);
+  lineAmp.reset();
+  haas.setRate(double(sr));
   levelCoef = 1.0 - std::exp(-1.0 / (0.006 * sr));
   levelInit = false;
   panCoef = 1.0 - std::exp(-1.0 / (0.004 * sr));
@@ -189,7 +193,7 @@ void Engine::process(real* outL, real* outR, int n)
                          + bend * p[bendRange];
   const real distAmt = clip(std::round(p[distortion]), 0.0, 99.0);
   // analog character: OTA VCA, A/D in front of the distortion (when it is
-  // on), VCO jitter of the drum's pitch, output stage
+  // on), VCO jitter of the drum's pitch, line amplifier
   const real an = clip(p[analog], 0.0, 100.0) / 50.0;
   vca.setVca(an, acTol.bias[0]);
   const real vcaGain = acTol.gainFactor(an);
@@ -200,6 +204,10 @@ void Engine::process(real* outL, real* outR, int n)
     level = levelTarget;
     levelInit = true;
   }
+  Haas::Settings hs;
+  hs.mix = std::clamp(double(p[haasMix]) / 100.0, 0.0, 1.0);
+  hs.delay = double(haasSeconds(p[haasDelay]));
+  hs.freq = double(haasHz(p[haasFreq]));
   real peak = 0.0, distPeak = 0.0;
   int done = 0;
   while (done < n)
@@ -209,8 +217,9 @@ void Engine::process(real* outL, real* outR, int n)
     const real semis = an > 0.0 ? kbdSemis + an * jitter.process(real(need) / sr) : kbdSemis;
     voice.render(pe.data(), semis, mono, need);
     // back end, at the engine rate so that the clippers are decimated with
-    // the rest: the Evolver's distortion + gate after the VCA, the OUTPUT
-    // level, the hit position, the output capacitors and amplifier
+    // the rest: the Evolver's distortion + gate after the VCA, the line
+    // amplifier (Analog Character), the OUTPUT level, the hit position, the
+    // output capacitors and amplifier
     for (int i = 0; i < need; ++i)
     {
       if (an > 0.0)
@@ -219,19 +228,30 @@ void Engine::process(real* outL, real* outR, int n)
         if (adc) mono[i] = ac::softKnee(mono[i], an);
       }
       distPeak = std::max(distPeak, std::abs(mono[i]));
+      mono[i] = dist.process(mono[i], distAmt);
+    }
+    lineAmp.process(mono, need, an);
+    for (int i = 0; i < need; ++i)
+    {
       level += levelCoef * (levelTarget - level);
-      const real v = dist.process(mono[i], distAmt) * level;
+      const real v = mono[i] * level;
       panSm += panCoef * (voice.hitPan() - panSm);
       // equal power, centre = the mono level on both sides
       // (sin(a) written cos(pi/2 - a): in double cos(pi/4) != sin(pi/4) by
-      // one ulp, the symmetric form keeps the centre bit-exact mono)
+      // one ulp, the symmetric form keeps the centre bit-exact mono). The
+      // gains are recomputed only when the position moves.
       const real x = clip(panSm, -1.0, 1.0);
-      const real gl = std::cos((1.0 + x) * (kPi * 0.25)) * 1.41421356;
-      const real gr = std::cos((1.0 - x) * (kPi * 0.25)) * 1.41421356;
-      bufL[i] = dcL.process(v * gl);
-      bufR[i] = dcR.process(v * gr);
+      if (std::abs(x - panX) > 0.0)
+      {
+        panX = x;
+        panGL = std::cos((1.0 + x) * (kPi * 0.25)) * 1.41421356;
+        panGR = std::cos((1.0 - x) * (kPi * 0.25)) * 1.41421356;
+      }
+      bufL[i] = dcL.process(v * panGL);
+      bufR[i] = dcR.process(v * panGR);
     }
-    analogOut.process(bufL, bufR, need, an, sr);
+    // the MDM1 channel strip: Haas (highs of the right side delayed)
+    haas.process(hs, bufL, bufR, need);
     for (int i = 0; i < need; ++i)
     {
       bufL[i] = outputStage(bufL[i]);

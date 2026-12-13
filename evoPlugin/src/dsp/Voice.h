@@ -8,7 +8,7 @@
 #include <cstdint>
 
 #include "MacroOsc.h"
-#include "Modules.h"
+#include "Cem3397.h"
 #include "Params.h"
 
 namespace evo
@@ -30,6 +30,7 @@ struct GlobalCtx
   const float* chBendSemis = nullptr; // per MIDI channel (MPE)
   const float* chPressure = nullptr;
   const float* chTimbre = nullptr;
+  const float* chModWheel = nullptr; // MPE: CC1 sent on a note channel (per-note mod wheel)
   const float* fb2 = nullptr;          // delay feedback 2 into the filter input, per sample
   const float* tuning = nullptr;       // MIDI note -> fractional pitch (128 entries)
   float lfoRefPhase[4]{};
@@ -80,6 +81,8 @@ private:
   }
 
   bool sourceUsed(const GlobalCtx& g, int s) const;
+  static bool isAudioSource(int s);
+  static bool isAudioRateDest(int d);
 
   float sr = 48000.f;
   int filterOvs = 2;
@@ -115,16 +118,42 @@ private:
     float mixBias = 0.f;                   // mixer stage offset
     double stageBias[5][2]{};              // filter stage offsets (L, R)
     double stageG[4][2]{};                 // filter integrator cutoffs (L, R)
+    float convOffset[2]{}, convGain[2]{}, convCmp[2]{}, convLevel[2]{}; // CEM3397 converters
   } tol;
   float appliedAnalog = -1.f; // analog amount the filter character was set for
-  VcoCharacter vco[2];
+  Cem3397Converter conv[2]; // Evolver waves of osc 1 / 2 (CEM3397 converters)
+  VcoCharacter vco[2];      // MI waves
   VcoJitter jitter[2];
   MixerStage mixer;
   VcaOta vca[2];
   float last3 = 0.f, last4 = 0.f;
-  LadderZdf<2> lpf; // left and right analog filters
+
+  // Audio-rate modulation: a mod slot whose source is an audio signal (noise,
+  // osc 3, osc 4) and whose destination is a filter cutoff, the tuned
+  // feedback (freq / amount) or a delay time acts per sample, not once per
+  // control block (a sampled oscillator would only give stepped noise).
+  // Its amount stays a control-rate destination (Roli slide -> depth...).
+  struct AudioMod
+  {
+    int src, dest;
+    float gain; // native units of the destination per unit of signal
+  };
+  AudioMod arSlot[4]{};
+  int arCount = 0;
+
+public:
+  // per-sample delay-time offset (delay units) of the last block, read by the
+  // engine for the global delay (whose destinations follow the last voice)
+  float arDt[1024]{};
+  int arDtN = 0;
+
+private:
+  CurtisVcf<2> lpf; // left and right CEM3397 filters
   TunedFeedback tfb[2];
   float fbSample[2]{};
+  // charge of the coupling capacitors between the mixer and the filter
+  // (Analog Character > 0, see render())
+  float mixCap[2]{};
   Highpass4 hpf[2];
   DistortionGate dist;
   ml::NoiseGen<float> noise;

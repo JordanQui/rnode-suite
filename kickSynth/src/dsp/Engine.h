@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Analog.h"
+#include "LineAmp.h"
 #include "Oversampling.h"
 #include "Params.h"
 #include "Strip.h"
@@ -109,7 +110,7 @@ private:
   real level = 0, levelCoef = 1; // OUTPUT fader, RC smoothed
   bool levelInit = false;
   DcBlock dc[2];
-  AnalogOutput analogOut; // output op-amps (Analog Character)
+  LineAmp lineAmp; // line output amplifier of the track (Analog Character)
   int scopeDecim = 0;
   // hit recorder
   int hitCount = 0, hitPos = 0, hitStepSamples = 120;

@@ -1,0 +1,128 @@
+* EMS Synthi AKS - Output channel 1, board A (channel 2 identical: Q16-Q19, Q112/Q113,
+* R56-R73, C24-C30, C82, PR5, VR28/VR30/VR31). Spring reverb: out of scope.
+* Transcribed from: service manual p.43 (Synthi A values, annotated), AKS set p.20 (same
+* board, "Output Amps Board A"), clean drawing VCS3/ISS.2/CCT2 (p.76) for the shared parts.
+*
+* Signal path:
+*  PB17 (matrix column, 10k to 0 V) -> Q12 emitter follower -> C16 -> "Filter" tone network
+*  (R36/C17 high branch, R37/C18/R38 low branch, VR29 10k lin with its wiper to 0 V) -> Kp
+*  -> R42 470k -> N19 (Q14 2N5163 drain, source 0 V) -> C19 -> Q15 emitter.
+*  Q15 (PNP, base on R45 3k / R46 15k from Kp) is the input of a transimpedance stage:
+*  741 (A3) inverting input on Q15 collector, R47 150k to -9 V sets the standing current,
+*  feedback R48 100k from the output to Q15 emitter, C81 10p. Output: 741 pin 6 -> R298 47R
+*  and complementary germanium followers Q110 AC176K / Q111 AC153K.
+*  Gain law: Q15 emitter follows Kp/6; the current that leaves it through C19 and Q14
+*  (r_ds) is returned by R48, so Vout ~ (Kp/6)(1 + 100k/r_ds) - (100k/470k) Kp. With Q14
+*  pinched the two terms nearly cancel (breakthrough, trimmed by PR4); the gain is linear
+*  in the FET conductance, i.e. in the control voltage.
+*  Control: Q13 (2N4288 PNP, base one diode below 0 V by D8) sums VR33 "Level" (5k log
+*  +12 V -> R303 56k, C103 10u), PB31 (matrix column, R302 10k) and Kp itself (R39 220k:
+*  signal fed to the gate, linearises r_ds). Collector: R40 47k to -9, PR4 2M5 to 0 V,
+*  PR4 wiper -> Q14 gate.
+* Open point H-OUT1: both board drawings strap 741 pin 3 to the A3 / pin 4 node (-9 V),
+*  which cannot work (input at the negative rail); pin 3 is taken at 0 V, as the
+*  non-inverting input of the input amplifiers (Q52 base).
+* Outputs: C22 100u -> P -> pan (R43/R44 1k, VR32 1k lin wiper to 0 V) -> R52 / R54 1k ->
+*  signal outputs right (J8) / left (J7), shared with channel 2 through R53 / R55.
+*  Speaker: R50 15R from the amplifier + R49 47R from P -> A11 -> LS1 25R -> Z (R51 8k2 to
+*  0 V, C23 100u to -9 V, shared by both speakers). S1 "pan ext" sends A11 to row 1 (PB1)
+*  through C107 1u / R309 18k instead of the speaker.
+* Parameters: pin input (V at PB17 through the source), pl level 0..1 (log), pflt filter
+*  0..1 (0 low pass, 0.5 flat, 1 high pass), ppan 0..1 (0 right), pr4 trim, spk 1/0.
+
+.include ../models/ems_models.lib
+.param pl=0.5 pflt=0.5 ppan=0.5 pr4=0.658 spk=1
+
+* Board A top rail: +11 V from the Q1 follower of the power supply (psu.cir: 11.31 V at
+* nominal load; VCS3 drawing "+11v"); VR33 is drawn on the +12 V rail.
+VCC vcc 0 11.31
+V12 v12 0 12
+VEE vee 0 -9
+
+* ---- input follower ----
+R33 pb17 0 10k
+Q12 c12 pb17 e12 Q2N5172
+R34 vcc c12 470
+R35 e12 vee 2.7k
+
+* ---- filter (tone) ----
+C16 e12 m 16u
+R37 m lo 2.7k
+R36 m hi 2.7k
+C18 lo 0 47n
+R38 lo kp 2.7k
+C17 hi kp 47n
+Rvr29a hi 0 {10k*pflt+1}
+Rvr29b lo 0 {10k*(1-pflt)+1}
+
+* ---- control voltage summer ----
+Rvr33a v12 w33 {5k*(1-(pow(81,pl)-1)/80)+1}
+Rvr33b w33 0 {5k*(pow(81,pl)-1)/80+1}
+C103 w33 0 10u
+R303 w33 e13 56k
+R302 pb31 e13 10k
+R39 kp e13 220k
+Q13 c13 b13 e13 QBC560B
+D8 0 b13 D1N4148
+R41 b13 vee 10k
+R40 c13 vee 47k
+Rpr4a 0 g14 {2.5meg*(1-pr4)+1}
+Rpr4b g14 c13 {2.5meg*pr4+1}
+
+* ---- FET modulator and transimpedance amplifier ----
+R42 kp n19 470k
+J14 n19 g14 0 JQ2N5163
+C19 n19 e15 16u
+R45 0 b15 3k
+R46 kp b15 15k
+Q15 p2 b15 e15 QBC560B
+R48 out e15 100k
+R47 p2 vee 150k
+C20 p2 vee 1n
+C81 out p2 10p
+* 741 (A3): Boyle-type macromodel built from engine primitives (no .subckt):
+*  input pair Q3a/Q3b (QOP741: BF 94 -> Ib 80 nA), tail 15 uA, emitter resistors 1.86k
+*  (gm 0.1885 mS), collector loads 5.305k, second stage Ga into the compensation node a3
+*  (Cc 30p, R 1.06G): A0 2e5, GBW 1 MHz, slew rate 15 uA / 30 pF = 0.5 V/us (datasheet
+*  typicals). Swing clamped 1.5 V inside the rails, Ro 75R. Non-inverting input at 0 V
+*  (H-OUT1). Not modelled: output current limit (the germanium followers carry the load).
+Q3a c3a 0 e3a QOP741
+Q3b c3b p2 e3b QOP741
+R3ea e3a t3 1.86k
+R3eb e3b t3 1.86k
+I3t t3 vee 15u
+R3ca vcc c3a 5.305k
+R3cb vcc c3b 5.305k
+G3 0 a3 c3b c3a {1/5.305k}
+R3a a3 0 1.06g
+C3a a3 0 30p
+V3h vcc h3 1.5
+V3l l3 vee 1.5
+D3h a3 h3 D1N4148
+D3l l3 a3 D1N4148
+E3 b3 0 a3 0 1
+R3o b3 o6 75
+R298 o6 out 47
+Q110 vcc o6 out QAC176K
+Q111 vee o6 out QAC153K
+
+* ---- outputs ----
+C22 out pp 100u
+R43 pp pr 1k
+R44 pp pl 1k
+Rvr32a pr 0 {1k*ppan+1}
+Rvr32b pl 0 {1k*(1-ppan)+1}
+R52 pr jr 1k
+R54 pl jl 1k
+* channel 2 seen from the shared outputs (its amplifier output is an AC ground, pan centred)
+R53 jr pr2 1k
+R55 jl pl2 1k
+R66 0 pr2 1k
+R67 0 pl2 1k
+Rvr31a pr2 0 501
+Rvr31b pl2 0 501
+R50 out a11 15
+R49 pp a11 47
+Rls a11 z {25*spk+1e9*(1-spk)}
+R51 0 z 8.2k
+C23 z vee 100u

@@ -1,0 +1,6 @@
+* outamp clip
+.include ../circuits/outamp.cir
+Vin src 0 DC 0 SIN(0 1 1k)
+Rsrc src pb17 2.7k
+Rcv pb31 0 1e9
+.end

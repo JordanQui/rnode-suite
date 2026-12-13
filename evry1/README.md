@@ -17,11 +17,13 @@ back-end RNODE (afficheur, presets, tranche, distorsion de l'Evolver, Analog Cha
 
 ## Moteur
 
-- **Comme le serveur du studio** : 48 kHz, blocs de 64 échantillons (taux de contrôle 750 Hz). Les
-  arguments des SynthDefs sont lus une fois par bloc, les signaux de contrôle multipliés à un
-  signal audio sont interpolés sur le bloc (BinaryOpUGen), les `Lag` tournent au taux de contrôle en
-  float, `EnvGen.kr` donne un niveau par bloc. La sortie est ensuite rééchantillonnée vers la
-  fréquence de l'hôte (sinc Kaiser, contourné à 48 kHz).
+- **96 kHz, qualité maximale** : les voix tournent à 96 kHz en blocs de 128 échantillons, soit le
+  même taux de contrôle que le serveur du studio (48 kHz / 64 = 750 Hz). Les arguments des SynthDefs
+  sont lus une fois par bloc, les signaux de contrôle multipliés à un signal audio sont interpolés
+  sur le bloc (BinaryOpUGen), les `Lag` tournent au taux de contrôle en float, `EnvGen.kr` donne un
+  niveau par bloc. Les modules Mutable tournent aussi à 96 kHz (Braids à son taux natif, sans
+  rééchantillonnage). La sortie est rééchantillonnée vers la fréquence de l'hôte (sinc Kaiser,
+  contourné à 96 kHz).
 - **Chaque synthé est le portage C++ de son SynthDef** (`src/dsp/Synths.cpp`), arithmétique de SC
   comprise : SuperCollider évalue les opérateurs **de gauche à droite sans priorité**
   (`Saw * 0.5 + Saw2 * 0.25 + Pulse * 0.25` = `((0.5 Saw + Saw2) × 0.25 + Pulse) × 0.25`), et le
@@ -41,8 +43,8 @@ back-end RNODE (afficheur, presets, tranche, distorsion de l'Evolver, Analog Cha
 
 ### Fidélité (mesurée)
 
-`tools/sc_reference.py` fait rendre chaque SynthDef par SuperCollider lui-même (NRT, 48 kHz,
-bloc 64, mêmes arguments), `tools/compare.py` compare au rendu C++ (`evry_render`) : niveau RMS,
+`tools/sc_reference.py` fait rendre chaque SynthDef par SuperCollider lui-même (NRT, 96 kHz,
+bloc 128 comme EVRY-1, ou `EVRY_SR=48000` pour le réglage du studio ; mêmes arguments), `tools/compare.py` compare au rendu C++ (`evry_render`) : niveau RMS,
 enveloppe (trames de 50 ms), spectre en tiers d'octave, au-dessus de 20 Hz.
 
 - note 60, pression 0,7, slide 0,4 : **52 synthés à moins de 0,5 dB** en niveau et en spectre ;
@@ -54,12 +56,16 @@ justes, détail temporel différent ; Bessel Klank sature déjà dans SC (+4,7 d
 l'étage de sortie ; Henon est muet dans SC à la plupart des réglages (l'itération diverge et se
 fige), ici aussi.
 
-Étapes 2 et 3 (mêmes deux jeux d'expression) :
+À 96 kHz (SC réglé pareil), 94 des 131 synthés sont à moins de 0,5 dB en niveau et 1,5 dB en
+spectre ; les autres sont les mêmes cas de bruit / chaos que ci-dessous. Bessel Klank sature dans SC
+(+13,7 dB RMS) : son preset d'usine a la sortie réduite (3,2).
+
+Étapes 2 et 3 (mesurées à 48 kHz, mêmes deux jeux d'expression) :
 
 - Tides (8), Omi (8), Plaits (8), Braids Sub / Sync / Swarm / Harm / FBFM / Wtbl, Rings Intern /
   Peace, Elements Bow / Mallet / String / Bell, et 14 des 22 Pi : **à moins de 0,5 dB**.
 - Plaits VA : l'aux de Plaits est muet dans SC quand `harmonics` vaut exactement 0,5 (ctrl1 au
-  centre) ; reproduit.
+  centre) ; ce défaut n'est **pas** reproduit, l'aux joue normalement (+3,7 dB par rapport au studio).
 - Écarts de variance, vérifiés : Pi Grand / Bessel / Klank (marteau de bruit blanc dans des
   résonateurs étroits : SC lui-même varie de 8 à 12 dB d'un rendu à l'autre), Elements Blow /
   Strike / Hybrid / Strings et Rings FM (le bruit de l'excitateur Blow de Mutable : changer
@@ -91,8 +97,12 @@ fige), ici aussi.
   **Release** : facteur sur le `rls` du SynthDef. Courbes de pression et de slide, spread
   (`~mpeNotePanSpread`), 16 voix.
 - **Tranche** (`\mpeStrip`) : EQ 4 bandes, chorus (0,23 / 0,27 Hz), Haas, pan. **Back-end** :
-  distorsion + gate de l'Evolver par voix, Analog Character (100 par défaut), niveau, étage de
+  distorsion + gate de l'Evolver par voix, Analog Character (toujours à 100, sans potard), niveau, étage de
   sortie. Microtuning (Scala, MTS-ESP) comme les autres RNODE.
+- **Ampli de ligne** (Analog Character, `src/dsp/LineAmp.h`) : étage à transistor modélisé comme un circuit
+  (le même que KickSynth, valeurs supposées), à la place de l'ancienne EQ de sortie. OUTPUT est avant lui et
+  règle donc aussi son attaque. Mesuré à Analog 100 sur les 141 sons reproductibles : niveau −2,4 à +1,2 dB
+  (−0,35 en moyenne), CPU +0,8 %. Banc : `evry_warmbench cpu|hash|level`.
 - All Sound Off (CC120) coupe tout (fondu de 4 ms), comme le panic du studio.
 
 ## Presets d'usine

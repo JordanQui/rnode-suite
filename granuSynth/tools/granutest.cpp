@@ -645,7 +645,45 @@ int main()
       check(std::abs(restored.get(position) - 42.f) < 0.01f, "DAW state restores the parameters");
       check(restored.getCurrentProgram() == restored.presets.indexOf("Test Grains"), "DAW state restores the preset");
     }
-    check(proc.deletePreset(idx), "user preset deleted");
+    // always fully analog: no host parameter, and the value of an old preset
+    // or DAW project (here 50, then 0) changes nothing
+    {
+      check(proc.apvts.getParameter("analog") == nullptr, "no Analog parameter for the host");
+      const auto file = tmp.getChildFile("Test Grains.granupreset");
+      const auto text = file.loadFileAsString();
+      const auto old = text.replace("id=\"analog\" value=\"100.0000\"", "id=\"analog\" value=\"50.0000\"");
+      check(old != text && file.replaceWithText(old), "(an old preset with Analog 50)");
+      proc.presets.rescan();
+      proc.loadProgram(proc.presets.indexOf("Test Grains"));
+      check(proc.get(analog) == 100.f && !proc.isPresetModified(), "old preset with Analog 50: plays at 100, not modified");
+      auto play = [&](float value) {
+        auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), int(state.getSize()));
+        auto* e = xml->createNewChildElement("PARAM");
+        e->setAttribute("id", "analog");
+        e->setAttribute("value", double(value));
+        juce::MemoryBlock m;
+        juce::AudioProcessor::copyXmlToBinary(*xml, m);
+        GranuProcessor q;
+        q.setStateInformation(m.getData(), int(m.getSize()));
+        q.prepareToPlay(48000.0, 512);
+        std::vector<float> out;
+        juce::AudioBuffer<float> b(2, 512);
+        for (int k = 0; k < 60; ++k)
+        {
+          juce::MidiBuffer midi;
+          if (k == 0) midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+          b.clear();
+          q.processBlock(b, midi);
+          out.insert(out.end(), b.getReadPointer(0), b.getReadPointer(0) + 512);
+        }
+        return out;
+      };
+      const auto full = play(100.f);
+      float peak = 0.f;
+      for (float v : full) peak = std::max(peak, std::abs(v));
+      check(peak > 1e-4f && play(0.f) == full, "old project with Analog 0: same sound as 100, to the sample");
+    }
+    check(proc.deletePreset(proc.presets.indexOf("Test Grains")), "user preset deleted");
   }
   tmp.deleteRecursively();
 

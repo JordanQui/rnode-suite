@@ -62,6 +62,19 @@ inline float softSat(float x)
 // softplus and its derivative (logistic), overflow safe
 inline double softplus(double x) { return x > 30.0 ? x : (x < -30.0 ? std::exp(x) : std::log1p(std::exp(x))); }
 inline double logistic(double x) { return 1.0 / (1.0 + std::exp(-x)); }
+// both at once (one exponential)
+inline void softplus2(double x, double& sp, double& sg)
+{
+  if (x > 30.0)
+  {
+    sp = x;
+    sg = 1.0;
+    return;
+  }
+  const double e = std::exp(x);
+  sp = x < -30.0 ? e : std::log1p(e);
+  sg = e / (1.0 + e);
+}
 
 // ---------------------------------------------------------------------------
 // Tube models (Norman Koren's equations, SPICE-proven, smooth: usable inside
@@ -80,8 +93,15 @@ inline void gridCurrent(double vgk, double gOn, double& ig, double& dig)
 {
   constexpr double w = 0.05, v0 = 0.1;
   const double x = (vgk - v0) / w;
-  ig = gOn * w * softplus(x);
-  dig = gOn * logistic(x);
+  if (x < -40.0)
+  {
+    ig = dig = 0.0; // far below the contact potential: nothing flows
+    return;
+  }
+  double sp, sg;
+  softplus2(x, sp, sg);
+  ig = gOn * w * sp;
+  dig = gOn * sg;
 }
 
 // Small sharp-cutoff pentode (6AK5 / EF95 class) run at low voltage. The
@@ -97,13 +117,14 @@ struct Pentode
   void eval(double vgk, double vpk, double vg2, TubeI& t) const
   {
     const double x = kp * (1.0 / mu + vgk / vg2);
-    const double e1 = vg2 / kp * softplus(x);
-    const double de1 = logistic(x);
+    double sp, de1;
+    softplus2(x, sp, de1);
+    const double e1 = vg2 / kp * sp;
     const double vp = vpk > 0.0 ? vpk : 0.0;
     const double at = std::atan(vp / kvb);
     const double dat = vpk > 0.0 ? (1.0 / kvb) / (1.0 + (vp / kvb) * (vp / kvb)) : 0.0;
     const double k = 2.0 * scale / kg1;
-    const double pw = e1 > 1e-12 ? std::pow(e1, ex) : 0.0;
+    const double pw = e1 > 1e-12 ? std::exp(ex * std::log(e1)) : 0.0;
     const double dpw = e1 > 1e-12 ? ex * pw / e1 : 0.0;
     t.ip = k * pw * at;
     t.dIpDg = k * dpw * de1 * at;
@@ -125,7 +146,8 @@ struct Triode
     const double vp = std::max(vpk, 1e-3);
     const double r = std::sqrt(kvb + vp * vp);
     const double x = kp * (1.0 / mu + vgk / r);
-    const double sp = softplus(x), sg = logistic(x);
+    double sp, sg;
+    softplus2(x, sp, sg);
     const double e1 = vp / kp * sp;
     // d e1 / d vg, d e1 / d vp
     const double de1g = vp / kp * sg * kp / r;
@@ -137,7 +159,7 @@ struct Triode
     }
     else
     {
-      const double pw = std::pow(e1, ex);
+      const double pw = std::exp(ex * std::log(e1));
       const double dpw = ex * pw / e1;
       t.ip = k * pw;
       t.dIpDg = k * dpw * de1g;

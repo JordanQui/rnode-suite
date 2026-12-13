@@ -72,6 +72,14 @@ const ModelInfo kModels[kNumMacroModels + 1] = {
   {"Chiptune", "H chord  T arpeggio  M pulse", 7},
 };
 
+// Output trim of each model (dB, dropdown order), so that every engine peaks
+// about as high as the Evolver waves through the voice: Plaits' own output
+// gains leave up to 10 dB between engines (String, String Machine...).
+// Measured at mid settings, note-triggered, capped at +9 dB.
+constexpr float kTrimDb[kNumMacroModels + 1] = {0.f, 4.6f, 6.2f, 5.1f, 4.4f, 4.0f, 1.3f, 2.8f, 5.9f, 1.0f, 1.5f,
+                                                1.3f, 9.f, 1.2f, 5.2f, 5.7f, 0.f, 7.7f, 3.1f, 2.0f, 3.9f, 0.f, 3.4f,
+                                                9.f, 7.0f};
+
 constexpr int kSpeechEngine = 15;
 constexpr int kChiptuneEngine = 7;
 constexpr float kInternalRate = 48000.f;
@@ -127,6 +135,7 @@ struct MacroOsc::Impl
   bool gate = false, freeRun = false;
   plaits::EngineParameters prm{};
   float outBuf[plaits::kBlockSize]{}, auxBuf[plaits::kBlockSize]{}, res[plaits::kBlockSize]{};
+  float trim = 1.f;
   size_t pos = plaits::kBlockSize;
 
   bool direct = true;
@@ -209,7 +218,7 @@ struct MacroOsc::Impl
   float pull()
   {
     if (pos >= plaits::kBlockSize) renderBlock();
-    return res[pos++];
+    return res[pos++] * trim;
   }
 };
 
@@ -240,6 +249,7 @@ void MacroOsc::setParams(int model, float note, float harmonics, float timbre, f
 {
   auto& m = *impl;
   m.select(kModels[std::clamp(model, 1, kNumMacroModels)].engine);
+  m.trim = std::pow(10.f, kTrimDb[std::clamp(model, 1, kNumMacroModels)] / 20.f);
   m.prm.note = std::clamp(note - kNoteCorrection, -119.f, 120.f);
   m.prm.harmonics = std::clamp(harmonics, 0.f, 1.f);
   m.prm.timbre = std::clamp(timbre, 0.f, 1.f);
