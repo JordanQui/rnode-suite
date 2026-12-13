@@ -38,6 +38,13 @@ void Engine::prepare(double sampleRate)
 {
   baseRate = sampleRate;
   prepared = true;
+  for (auto& k : ch) // allocates: never on the audio thread
+  {
+    k.upA.design(kMA, kBetaA);
+    k.downA.design(kMA, kBetaA);
+    k.upB.design(kMB, kBetaB);
+    k.downB.design(kMB, kBetaB);
+  }
   configure(true);
 }
 
@@ -59,7 +66,8 @@ void Engine::configure(bool force)
   if (force || os != osIndex || an != analogOn)
   {
     osIndex = os;
-    osFactor = 1 << os;
+    // same engine rate whatever the host rate (the host may already be there)
+    osFactor = rnode::oversamplingFactor(baseRate, os);
     osRate = float(baseRate) * float(osFactor);
     analogOn = an;
     const float tol = analogOn ? 1.f : 0.f;
@@ -90,10 +98,10 @@ void Engine::configure(bool force)
       k.noise.setSeed(c == 0 ? 0x1234567u : 0x7654321u);
       k.noiseColour.set(8000.f, osRate);
       k.driveHeat = 0.f;
-      k.upA.design(kMA, kBetaA);
-      k.downA.design(kMA, kBetaA);
-      k.upB.design(kMB, kBetaB);
-      k.downB.design(kMB, kBetaB);
+      k.upA.reset();
+      k.downA.reset();
+      k.upB.reset();
+      k.downB.reset();
       k.delay4 = {0.f, 0.f};
     }
     det.prepare(osRate);

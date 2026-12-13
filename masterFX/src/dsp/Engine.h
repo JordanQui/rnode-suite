@@ -45,7 +45,7 @@ public:
   void process(float* L, float* R, int n);
 
   int osFactorNow() const { return osFactor; }
-  int latencySamples() const { return latencyFor(osIndex); }
+  int latencySamples() const { return latencyFor(osFactor == 1 ? 0 : (osFactor == 2 ? 1 : 2)); }
   static int latencyFor(int osIdx);
 
   LiveState live;

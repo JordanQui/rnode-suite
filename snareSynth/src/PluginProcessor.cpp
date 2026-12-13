@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 
 SnareProcessor::SnareProcessor()
@@ -15,9 +17,14 @@ SnareProcessor::SnareProcessor()
     }
   // the first program is the Init sound
   currentProgram = 0;
+  startTimerHz(5);
 }
 
-SnareProcessor::~SnareProcessor() { cancelPendingUpdate(); }
+SnareProcessor::~SnareProcessor()
+{
+  stopTimer();
+  cancelPendingUpdate();
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout SnareProcessor::createLayout()
 {
@@ -64,7 +71,17 @@ bool SnareProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void SnareProcessor::prepareToPlay(double sampleRate, int) { engine.prepare(sampleRate); }
+// Told to the host so that it lines the track up with the others: the decimation filters of the oversampled engine are linear phase. Message thread.
+void SnareProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(paramValue(snr::oversampling))))));
+}
+
+void SnareProcessor::prepareToPlay(double sampleRate, int)
+{
+  engine.prepare(sampleRate);
+  reportLatency();
+}
 
 // ===========================================================================
 // Audio

@@ -97,6 +97,7 @@ private:
   template <typename T> void render(T* L, T* R, int n);
   void handleAsyncUpdate() override;
   void timerCallback() override;
+  void reportLatency();
   static bool isPerformanceSetting(int id) { return id == ppg::oversampling || id == ppg::volume; }
   std::vector<double> captureValues() const;
   void programChangeFromMidi(int index);

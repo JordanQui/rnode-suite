@@ -59,12 +59,7 @@ void EvolverEngine::prepare(double sampleRate)
   applyOversampling(pi(oversampling));
 }
 
-int EvolverEngine::factorFor(int index) const
-{
-  int f = 1 << std::clamp(index, 0, 3);
-  while (f > 1 && hostSr * float(f) > kMaxEngineRate) f >>= 1;
-  return f;
-}
+int EvolverEngine::factorFor(int index) const { return rnode::oversamplingFactor(double(hostSr), std::clamp(index, 0, 3)); }
 
 // engine rate = host rate x 1/2/4/8. Never allocates (audio thread).
 void EvolverEngine::applyOversampling(int index)

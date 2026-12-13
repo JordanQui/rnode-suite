@@ -70,6 +70,7 @@ private:
   void programChangeRealtime(int index); // audio thread
   void handleAsyncUpdate() override;
   void timerCallback() override;
+  void reportLatency();
   std::vector<float> captureValues() const;
   float paramValue(int id) const;
 

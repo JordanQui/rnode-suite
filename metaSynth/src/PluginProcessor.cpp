@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 #include "dsp/Presets.h"
 
@@ -60,7 +62,11 @@ void MetaProcessor::rebuildTuning()
   ++tuningInfoCounter;
 }
 
-void MetaProcessor::timerCallback() { rebuildTuning(); }
+void MetaProcessor::timerCallback()
+{
+  rebuildTuning();
+  reportLatency();
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout MetaProcessor::createLayout()
 {
@@ -124,11 +130,18 @@ bool MetaProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
+// Told to the host so that it lines the track up with the others: the decimation filters of the oversampled engine are linear phase. Message thread.
+void MetaProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(raw[size_t(meta::oversampling)]->load())), {47, 11, 5, 3})));
+}
+
 void MetaProcessor::prepareToPlay(double sampleRate, int)
 {
   for (size_t i = 0; i < raw.size(); ++i)
     if (raw[i] != nullptr) engine.setParam(int(i), raw[i]->load());
   engine.prepare(sampleRate);
+  reportLatency();
 }
 
 // ===========================================================================

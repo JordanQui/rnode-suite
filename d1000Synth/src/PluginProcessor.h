@@ -9,7 +9,7 @@
 // D-1K: the four voices of the D-1000 as MIDI pads. Main output = the tube
 // preamp mix (mono on both channels); four optional aux outputs = the direct
 // voice outputs of the hardware.
-class D1kProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
+class D1kProcessor : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
 public:
   D1kProcessor();
@@ -71,6 +71,8 @@ private:
   static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
   void programChangeRealtime(int index);
   void handleAsyncUpdate() override;
+  void timerCallback() override { reportLatency(); } // the oversampling setting moves it
+  void reportLatency();
   std::vector<float> captureValues() const;
   float paramValue(int id) const;
 

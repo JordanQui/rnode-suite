@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 
 TomProcessor::TomProcessor()
@@ -116,11 +118,18 @@ bool TomProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
+// Told to the host so that it lines the track up with the others: the decimation filters of the oversampled engine are linear phase. Message thread.
+void TomProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(paramValue(tom::oversampling))))));
+}
+
 void TomProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
   engine.prepare(sampleRate);
   scratch.setSize(2, std::max(kScratch, samplesPerBlock), false, false, true);
   sliceMidi.ensureSize(4096);
+  reportLatency();
 }
 
 // ===========================================================================
@@ -152,7 +161,11 @@ void TomProcessor::rebuildTuning()
   ++tableVersion;
 }
 
-void TomProcessor::timerCallback() { rebuildTuning(); }
+void TomProcessor::timerCallback()
+{
+  rebuildTuning();
+  reportLatency();
+}
 
 // ===========================================================================
 // Audio

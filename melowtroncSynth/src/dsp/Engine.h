@@ -36,22 +36,6 @@ struct LiveState
   std::atomic<int> scopePos{0};
 };
 
-// zero-stuffing + halfband: the interpolation twin of HalfbandDecimator
-class HalfbandInterpolator
-{
-public:
-  void design(int halfLen, double beta) { f.design(halfLen, beta); }
-  void reset() { f.reset(); }
-  // n samples in, 2n out
-  void process(const double* in, double* out, int n)
-  {
-    for (int i = 0; i < n; ++i) f.up(in[i], out[2 * i], out[2 * i + 1]);
-  }
-
-private:
-  HalfbandDecimator f;
-};
-
 class Engine
 {
 public:

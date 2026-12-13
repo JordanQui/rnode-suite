@@ -82,7 +82,7 @@ public:
   {
     host = hostRate;
     for (int q = 0; q < 3; ++q)
-      for (int c = 0; c < 2; ++c) dec[q][c].setup(1 << q, q == 2);
+      for (int c = 0; c < 2; ++c) dec[q][c].setup(factorFor(q), q == 2);
     drive[0].reset(); drive[1].reset();
     curQ = -1;
     configure();
@@ -99,7 +99,7 @@ public:
     bool b[3];
     int p[3];
     for (int e = 0; e < 3; ++e) { b[e] = button[e]; p[e] = pulse[e]; button[e] = false; pulse[e] = 0; }
-    const int os = 1 << curQ;
+    const int os = factorFor(curQ);
     double yl, yr, bl[8], br[8];
     for (int s = 0, n = int(seconds * host); s < n; ++s)
     {
@@ -110,6 +110,8 @@ public:
     for (int e = 0; e < 3; ++e) { button[e] = b[e]; pulse[e] = p[e]; }
   }
 
+  // the settings stand for a rate: at 96 and 192 kHz the host already runs there
+  int factorFor(int q) const { return rnode::oversamplingFactor(host, q); }
   int latencySamples() const { return int(std::lround(dec[curQ][0].latency())); }
 
   // ------------------------------------------------------------ MIDI
@@ -159,7 +161,7 @@ public:
       settle(0.1);
     }
     controlUpdate();
-    const int os = 1 << curQ;
+    const int os = factorFor(curQ);
     double bufL[8], bufR[8];
     const double vg = prog.volume <= 0.0f ? 0.0 : std::pow(10.0, (prog.volume - 70.0) / 40.0);   // 0.5 dB / step
     // output drive (not EMS, docs/05), faded in over its first division
@@ -372,7 +374,7 @@ private:
   void configure()
   {
     curQ = std::clamp(int(prog.quality), 0, 2);
-    fs = host * (1 << curQ);   // eco x1, normal x2, high x4
+    fs = host * factorFor(curQ);   // eco x1, normal x2, high x4 (of 44.1 / 48 kHz)
     applyProfile();
     static const double phase0[6] = {0.0, 0.33, 0.71, 0.58, 0.47, 0.12};
     for (int i = 0; i < 6; ++i)
@@ -396,7 +398,7 @@ private:
     for (int e = 0; e < 3; ++e)
     {
       env[e].prepare(fs);
-      env[e].prepareControl(host / kEnvDiv, (1 << curQ) * kEnvDiv);
+      env[e].prepareControl(host / kEnvDiv, factorFor(curQ) * kEnvDiv);
     }
     hpf.prepare(fs);
     rnd.prepare(fs);
@@ -634,7 +636,7 @@ private:
                          button[e] || pulse[e] > 0);
         env[e].audio(c[colIn[e]], mod[mo[e]], mod[mo[e] + 1]);
       }
-      if (++envSub >= (1 << curQ) * kEnvDiv) envSub = 0;
+      if (++envSub >= factorFor(curQ) * kEnvDiv) envSub = 0;
       for (int& p : pulse)
         if (p > 0) --p;
     }

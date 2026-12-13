@@ -77,7 +77,7 @@ private:
   const CurveTables* curves = nullptr;
   float hostSr = 48000.f;
   float sr = 48000.f;
-  int osFactor = 1, osIndex = -1;
+  int osFactor = 1, osIndex = -1, osStages = 0;
   int block = 32;
   int lastMode = -1;
 

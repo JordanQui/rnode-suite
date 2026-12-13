@@ -2,6 +2,11 @@
 //
 //   suite_lab info   <x.vst3>
 //   suite_lab render <x.vst3> <outdir> [options]
+//   suite_lab timing <x.vst3> [--note N] [--programs P]
+//   suite_lab pads <x.vst3> [--note N]     every program: a note on and its note off at the same instant
+//                                          (trigger pads) against a held note
+//        start of the sound relative to the note-on, for 24 positions of the
+//        note inside the host block: constant part = latency, spread = jitter
 //
 // options (render)
 //   --sr 44100,48000,96000,192000   sample rates            (48000)
@@ -249,6 +254,117 @@ int render(const juce::String& path, const juce::File& out, Options o)
     }
   return 0;
 }
+int timing(const juce::String& path, const Options& o)
+{
+  const double sr = 48000;
+  const int note = o.note >= 0 ? o.note : 48;
+  std::vector<int> at;
+  auto p = load(path, sr, o.block);
+  if (!p) return 1;
+  p->prepareToPlay(sr, o.block);
+  juce::AudioBuffer<float> buf(juce::jmax(p->getTotalNumInputChannels(), p->getTotalNumOutputChannels(), 2), o.block);
+  juce::MidiBuffer m;
+  auto run = [&](int blocks, bool dispatch) {
+    for (int b = 0; b < blocks; ++b)
+    {
+      buf.clear();
+      m.clear();
+      p->processBlock(buf, m);
+      if (dispatch && b % 8 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil(5);
+    }
+  };
+  run(16, true);
+  if (o.programs[0] > 0) p->setCurrentProgram(o.programs[0]);
+  run(200, true);
+  for (int k = 0; k < 24; ++k)
+  {
+    const int offset = (k * 37) % o.block;
+    std::vector<float> x;
+    float noise = 0;
+    for (int b = 0; b < int(0.06 * sr / o.block); ++b)
+    {
+      buf.clear();
+      m.clear();
+      if (b == 0) m.addEvent(juce::MidiMessage::noteOn(1, note, 0.9f), offset);
+      p->processBlock(buf, m);
+      for (int i = 0; i < o.block; ++i)
+      {
+        const float v = std::abs(buf.getSample(0, i)) + std::abs(buf.getSample(juce::jmin(1, buf.getNumChannels() - 1), i));
+        if (b == 0 && i < offset) noise = juce::jmax(noise, v);
+        x.push_back(v);
+      }
+    }
+    const float peak = *std::max_element(x.begin(), x.end());
+    const float thr = juce::jmax(0.02f * peak, 2 * noise);
+    int i = offset;
+    while (i < int(x.size()) && x[size_t(i)] < thr) ++i;
+    at.push_back(i - offset);
+    m.clear();
+    m.addEvent(juce::MidiMessage::noteOff(1, note), 0);
+    buf.clear();
+    p->processBlock(buf, m);
+    m.clear();
+    m.addEvent(juce::MidiMessage::allSoundOff(1), 0);
+    buf.clear();
+    p->processBlock(buf, m);
+    run(int(3 * sr / o.block), false);
+  }
+  auto s = at;
+  std::sort(s.begin(), s.end());
+  std::printf("%-22s start of the sound: median %3d samples, %3d .. %3d (spread %.2f ms)  reported latency %d\n",
+              juce::File(path).getFileNameWithoutExtension().toRawUTF8(), s[s.size() / 2], s.front(), s.back(),
+              1000.0 * (s.back() - s.front()) / sr, p->getLatencySamples());
+  return 0;
+}
+
+int pads(const juce::String& path, const Options& o)
+{
+  const double sr = 48000;
+  const int note = o.note >= 0 ? o.note : 48;
+  auto p = load(path, sr, o.block);
+  if (!p) return 1;
+  p->prepareToPlay(sr, o.block);
+  juce::AudioBuffer<float> buf(juce::jmax(p->getTotalNumInputChannels(), p->getTotalNumOutputChannels(), 2), o.block);
+  auto run = [&](double seconds, juce::MidiBuffer m, bool dispatch) {
+    float peak = 0;
+    for (int b = 0; b < juce::jmax(1, int(seconds * sr / o.block)); ++b)
+    {
+      buf.clear();
+      p->processBlock(buf, m);
+      m.clear();
+      peak = juce::jmax(peak, buf.getMagnitude(0, o.block));
+      if (dispatch && b % 8 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil(2);
+    }
+    return peak;
+  };
+  const auto on = juce::MidiMessage::noteOn(1, note, 0.9f), off = juce::MidiMessage::noteOff(1, note);
+  int silent = 0, sounding = 0;
+  for (int k = 0; k < juce::jmin(128, p->getNumPrograms()); ++k)
+  {
+    p->setCurrentProgram(k);
+    run(0.2, {}, true);
+    const float rest = run(0.3, {}, false);
+    juce::MidiBuffer held, end, pad;
+    held.addEvent(on, 17);
+    end.addEvent(off, 0);
+    end.addEvent(juce::MidiMessage::allSoundOff(1), 1);
+    pad.addEvent(on, 17);
+    pad.addEvent(off, 17);
+    const float a = run(0.5, held, false);
+    run(2.5, end, false);
+    const float b = run(0.5, pad, false);
+    run(2.5, end, false);
+    if (a < 3e-3f || a < 3 * rest) continue;
+    ++sounding;
+    if (b < 0.01f * a)
+    {
+      ++silent;
+      std::printf("   %3d %-24s held %.3f  pad %.4f\n", k, p->getProgramName(k).toRawUTF8(), a, b);
+    }
+  }
+  std::printf("%-22s %d of %d programs silent on a zero length note\n", juce::File(path).getFileNameWithoutExtension().toRawUTF8(), silent, sounding);
+  return 0;
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -269,9 +385,10 @@ int main(int argc, char** argv)
       std::printf("  param  %s = %s (%.4f)\n", q->getName(128).toRawUTF8(), q->getCurrentValueAsText().toRawUTF8(), q->getValue());
     return 0;
   }
-  if (a.size() < 3 || a[0] != "render") { std::fprintf(stderr, "see the header of suite_lab.cpp\n"); return 1; }
+  const bool isTiming = a.size() >= 2 && a[0] == "timing", isPads = a.size() >= 2 && a[0] == "pads";
+  if (!isTiming && !isPads && (a.size() < 3 || a[0] != "render")) { std::fprintf(stderr, "see the header of suite_lab.cpp\n"); return 1; }
   Options o;
-  for (int i = 3; i < a.size(); ++i)
+  for (int i = isTiming || isPads ? 2 : 3; i < a.size(); ++i)
   {
     const auto k = a[i];
     auto v = [&] { return a[++i]; };
@@ -287,5 +404,7 @@ int main(int argc, char** argv)
     else if (k == "--set") { const auto s = v(); o.sets.push_back({s.upToLastOccurrenceOf("=", false, false), s.fromLastOccurrenceOf("=", false, false).getFloatValue()}); }
     else { std::fprintf(stderr, "unknown option %s\n", k.toRawUTF8()); return 1; }
   }
+  if (isTiming) return timing(a[1], o);
+  if (isPads) return pads(a[1], o);
   return render(a[1], juce::File::getCurrentWorkingDirectory().getChildFile(a[2]), o);
 }

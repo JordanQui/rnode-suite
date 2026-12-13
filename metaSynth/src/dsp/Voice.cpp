@@ -208,6 +208,10 @@ bool Voice::renderSection(const VoiceCtx& c, int s, float* out, int n, float dt)
     S.pls.render(BlepOscillator::kPulse, f[4], pw, c.wideBlep, S.plsBuf, n);
   }
   const bool noiseOn = lv[5] > 0.f || S.l[5] > 0.f;
+  // same level per Hz at any engine rate (reference: 4x at 48 kHz): generated
+  // at a fixed amplitude, the noise lost 3 dB in the audio band each time the
+  // engine rate doubled
+  const float noiseGain = 0.7f * std::sqrt(sr / 192000.f);
 
   // --- drive / filter / level CV ----------------------------------------------
   const float d = v[DRIVE] / 100.f;
@@ -258,7 +262,7 @@ bool Voice::renderSection(const VoiceCtx& c, int s, float* out, int n, float dt)
     float x = s1 * L(0) + s2 * L(1) + s3 * L(2);
     if (triOn) x += S.triBuf[i] * L(3);
     if (plsOn) x += S.plsBuf[i] * L(4);
-    if (noiseOn) x += S.noise.bipolar() * 0.7f * L(5);
+    if (noiseOn) x += S.noise.bipolar() * noiseGain * L(5);
     x *= 0.5f;
     if (S.mixer.on) x = float(S.mixer.process(x));
 

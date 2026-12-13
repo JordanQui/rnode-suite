@@ -68,9 +68,8 @@ private:
   static constexpr int kMaxBlock = 512;    // control block at the engine rate
   static constexpr int kHostChunk = 64;    // host samples per decimation pass
   static constexpr int kMaxOversampling = 8;
-  // the factor is lowered at high host rates: the engine never runs above
-  // this (8x at 44.1/48k, 4x at 88.2/96k, 2x at 176.4/192k)
-  static constexpr float kMaxEngineRate = 400000.f;
+  // the factor is lowered at high host rates (rnode::oversamplingFactor):
+  // 8x at 44.1/48k, 4x at 88.2/96k, 2x at 176.4/192k
   static constexpr float kOutGainMono = 1.4f;
   static constexpr float kOutGainPoly = 0.7f;
 

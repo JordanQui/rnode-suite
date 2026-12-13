@@ -79,6 +79,7 @@ private:
   void programChangeRealtime(int index); // audio thread
   void handleAsyncUpdate() override;
   void timerCallback() override;
+  void reportLatency();
   std::vector<tom::Real> captureValues() const;
   tom::Real paramValue(int id) const;
   void setParamValue(int id, tom::Real value); // native units, with a gesture

@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 
 // The sequencer is not exposed (not wanted in the plug-in): its parameters
@@ -74,7 +76,11 @@ void EvoProcessor::rebuildTuning()
   ++tuningInfoCounter;
 }
 
-void EvoProcessor::timerCallback() { rebuildTuning(); }
+void EvoProcessor::timerCallback()
+{
+  rebuildTuning();
+  reportLatency();
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout EvoProcessor::createLayout()
 {
@@ -101,12 +107,19 @@ bool EvoProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
+// Told to the host so that it lines the track up with the others: the decimation filters of the oversampled engine are linear phase. Message thread.
+void EvoProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), paramInt(evo::oversampling)))));
+}
+
 void EvoProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
   engine.prepare(sampleRate);
   // the 64-bit path renders through this buffer in chunks, so a host that
   // sends larger blocks than announced never makes it allocate
   scratch.setSize(2, juce::jmax(samplesPerBlock, 512), false, true, false);
+  reportLatency();
 }
 
 void EvoProcessor::handleMidi(const juce::MidiMessage& m)

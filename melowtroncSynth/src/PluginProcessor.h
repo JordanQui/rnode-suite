@@ -81,6 +81,7 @@ private:
   void programChangeRealtime(int index); // audio thread
   void handleAsyncUpdate() override;
   void timerCallback() override;
+  void reportLatency();
   template <class T>
   void render(juce::AudioBuffer<T>&, juce::MidiBuffer&);
   std::vector<float> captureValues() const;

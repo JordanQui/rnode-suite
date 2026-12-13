@@ -45,7 +45,7 @@ void Engine::prepare(double sampleRate)
 void Engine::applyOversampling(int index)
 {
   osIndex = std::clamp(index, 0, 2);
-  osFactor = 1 << osIndex;
+  osFactor = rnode::oversamplingFactor(double(hostSr), osIndex);
   sr = hostSr * real(osFactor);
   voice.setRate(sr);
   for (auto* d : {&decLongL, &decLongR, &decShortL, &decShortR}) d->reset();

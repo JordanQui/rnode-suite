@@ -82,7 +82,7 @@ void Engine::prepare(double sampleRate)
 void Engine::applyOversampling(int index)
 {
   osIndex = std::clamp(index, 0, 2);
-  osFactor = 1 << osIndex;
+  osFactor = rnode::oversamplingFactor(double(hostSr), osIndex);
   const double sr = hostSr * double(osFactor);
   for (auto& c : ch)
   {

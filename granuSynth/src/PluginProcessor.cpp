@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 #include "dsp/Presets.h"
 
@@ -188,12 +190,19 @@ bool GranuProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
+// Told to the host so that it lines the track up with the others: one halfband chain up, one down, both linear phase. Message thread.
+void GranuProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(2.0 * rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(raw[size_t(granu::oversampling)]->load())))));
+}
+
 void GranuProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
   scratch.setSize(2, juce::jmax(1, samplesPerBlock));
   for (size_t i = 0; i < raw.size(); ++i)
     if (raw[i] != nullptr) engine.setParam(int(i), raw[i]->load());
   engine.prepare(sampleRate);
+  reportLatency();
 }
 
 // ===========================================================================
@@ -317,6 +326,7 @@ void GranuProcessor::rebuildTuning()
 
 void GranuProcessor::timerCallback()
 {
+  reportLatency();
   rebuildTuning();
   pumpLoader();
   collectGarbage();

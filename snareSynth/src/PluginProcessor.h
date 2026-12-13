@@ -6,7 +6,7 @@
 #include "PresetManager.h"
 #include "dsp/Engine.h"
 
-class SnareProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
+class SnareProcessor : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
 public:
   SnareProcessor();
@@ -67,6 +67,8 @@ private:
   void processAny(juce::AudioBuffer<T>& buffer, juce::MidiBuffer& midi);
   void programChangeRealtime(int index); // audio thread
   void handleAsyncUpdate() override;
+  void timerCallback() override { reportLatency(); } // the oversampling setting moves it
+  void reportLatency();
   std::vector<float> captureValues() const;
   float paramValue(int id) const;
 

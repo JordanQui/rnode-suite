@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 
 juce::AudioProcessor::BusesProperties D1kProcessor::buses()
@@ -21,9 +23,14 @@ D1kProcessor::D1kProcessor() : AudioProcessor(buses()), apvts(*this, nullptr, "D
     }
   for (auto& p : pendingPad) p = 0.f;
   currentProgram = 0;
+  startTimerHz(5);
 }
 
-D1kProcessor::~D1kProcessor() { cancelPendingUpdate(); }
+D1kProcessor::~D1kProcessor()
+{
+  stopTimer();
+  cancelPendingUpdate();
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout D1kProcessor::createLayout()
 {
@@ -73,10 +80,17 @@ bool D1kProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return layouts.inputBuses.isEmpty();
 }
 
+// Told to the host so that it lines the track up with the others: the decimation filters of the oversampled engine are linear phase. Message thread.
+void D1kProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(paramValue(d1k::oversampling))))));
+}
+
 void D1kProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
   for (auto& b : auxBuf) b.assign(size_t(std::max(1, samplesPerBlock)), 0.f);
   engine.prepare(sampleRate);
+  reportLatency();
 }
 
 void D1kProcessor::hitFromUi(int voice, float velocity)

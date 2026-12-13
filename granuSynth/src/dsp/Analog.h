@@ -13,6 +13,8 @@
 //                    stage, decimation of the mix.
 #pragma once
 
+#include "../../../common/dsp/Halfband.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -232,107 +234,9 @@ inline std::vector<double> halfbandTaps(int M, double beta)
   return h;
 }
 
-// /2 decimator
-class HalfbandDecimator
-{
-public:
-  void design(int halfLen, double beta)
-  {
-    M = halfLen;
-    N = 2 * M + 1;
-    const auto h = halfbandTaps(M, beta);
-    taps.clear();
-    offsets.clear();
-    for (int j = 0; j < N; ++j)
-      if (j != M && h[size_t(j)] != 0.0)
-      {
-        taps.push_back(double(h[size_t(j)]));
-        offsets.push_back(j);
-      }
-    hist.assign(size_t(2 * N), 0.0);
-    pos = 0;
-  }
-
-  void reset()
-  {
-    std::fill(hist.begin(), hist.end(), 0.0);
-    pos = 0;
-  }
-
-  // in: 2n samples, out: n samples
-  void process(const double* in, double* out, int n)
-  {
-    for (int i = 0; i < n; ++i)
-    {
-      push(in[2 * i]);
-      push(in[2 * i + 1]);
-      const double* newest = hist.data() + pos + N;
-      double y = 0.5 * newest[-M];
-      for (size_t t = 0; t < taps.size(); ++t) y += taps[t] * newest[-offsets[t]];
-      out[i] = y;
-    }
-  }
-
-private:
-  void push(double x)
-  {
-    pos = pos + 1 >= N ? 0 : pos + 1;
-    hist[size_t(pos)] = x;
-    hist[size_t(pos + N)] = x;
-  }
-
-  int M = 1, N = 3, pos = 0;
-  std::vector<double> taps;
-  std::vector<int> offsets;
-  std::vector<double> hist;
-};
-
-// x2 interpolator (zero stuffing + the same halfband, polyphase). One output
-// phase is a pure delay, the other the odd taps.
-class HalfbandInterpolator
-{
-public:
-  void design(int halfLen, double beta)
-  {
-    M = halfLen;
-    const auto h = halfbandTaps(M, beta);
-    // y[2n]   = 2 * sum_{j even} h[j] x[n - j/2]   (side taps: M odd -> j - M odd)
-    // y[2n+1] = 2 * sum_{j odd}  h[j] x[n - (j-1)/2] (only the centre is non zero)
-    taps.clear();
-    for (int j = 0; j < 2 * M + 1; j += 2) taps.push_back(double(2.0 * h[size_t(j)]));
-    L = int(taps.size());
-    centreDelay = (M - 1) / 2;
-    hist.assign(size_t(2 * L), 0.0);
-    pos = 0;
-  }
-
-  void reset()
-  {
-    std::fill(hist.begin(), hist.end(), 0.0);
-    pos = 0;
-  }
-
-  // in: n samples, out: 2n samples
-  void process(const double* in, double* out, int n)
-  {
-    for (int i = 0; i < n; ++i)
-    {
-      pos = pos + 1 >= L ? 0 : pos + 1;
-      hist[size_t(pos)] = in[i];
-      hist[size_t(pos + L)] = in[i];
-      const double* newest = hist.data() + pos + L; // newest[-d] = x[n - d]
-      double y0 = 0.0;
-      for (int t = 0; t < L; ++t) y0 += taps[size_t(t)] * newest[-t];
-      out[2 * i] = y0;
-      out[2 * i + 1] = newest[-centreDelay];
-    }
-  }
-
-private:
-  int M = 1, L = 1, centreDelay = 0, pos = 0;
-  std::vector<double> taps;
-  std::vector<double> hist;
-};
+// Halfband filters of the oversampled engine: the shared ones of the suite
+using HalfbandDecimator = rnode::HalfbandDecimator<double>;
+using HalfbandInterpolator = rnode::HalfbandInterpolator<double>;
 
 // DC blocker, ~10 Hz
 struct DcBlocker

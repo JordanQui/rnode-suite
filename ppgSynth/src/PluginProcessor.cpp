@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 #include "dsp/Presets.h"
 
@@ -89,6 +91,12 @@ bool PpgProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
+// Told to the host so that it lines the track up with the others: the decimation filters of the oversampled engine are linear phase. Message thread.
+void PpgProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(raw[size_t(ppg::oversampling)]->load())))));
+}
+
 void PpgProcessor::prepareToPlay(double sampleRate, int)
 {
   for (size_t i = 0; i < raw.size(); ++i)
@@ -96,6 +104,7 @@ void PpgProcessor::prepareToPlay(double sampleRate, int)
   engine.prepare(sampleRate);
   scratchL.assign(kScratch, 0.0);
   scratchR.assign(kScratch, 0.0);
+  reportLatency();
 }
 
 // ===========================================================================
@@ -239,6 +248,7 @@ void PpgProcessor::rebuildTuning()
 
 void PpgProcessor::timerCallback()
 {
+  reportLatency();
   rebuildTuning();
   rebuildBank();
   collectGarbage();

@@ -32,6 +32,8 @@
 // stage (see HarmonicsStage).
 #pragma once
 
+#include "../../../common/dsp/Halfband.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -636,46 +638,8 @@ inline std::vector<double> halfbandTaps(int M, double beta)
   return h;
 }
 
-// x2 interpolator, polyphase. Group delay: M samples of the output rate.
-class HalfbandUp
-{
-public:
-  void design(int halfLen, double beta)
-  {
-    M = halfLen;
-    const auto h = halfbandTaps(M, beta);
-    taps.clear();
-    for (int j = 0; j < 2 * M + 1; j += 2) taps.push_back(float(2.0 * h[size_t(j)]));
-    L = int(taps.size());
-    centre = (M - 1) / 2;
-    hist.assign(size_t(2 * L), 0.f);
-    pos = 0;
-  }
-  void reset()
-  {
-    std::fill(hist.begin(), hist.end(), 0.f);
-    pos = 0;
-  }
-  void process(const float* in, float* out, int n)
-  {
-    for (int i = 0; i < n; ++i)
-    {
-      pos = pos + 1 >= L ? 0 : pos + 1;
-      hist[size_t(pos)] = in[i];
-      hist[size_t(pos + L)] = in[i];
-      const float* newest = hist.data() + pos + L; // newest[-d] = x[n - d]
-      float y0 = 0.f;
-      for (int t = 0; t < L; ++t) y0 += taps[size_t(t)] * newest[-t];
-      out[2 * i] = y0;
-      out[2 * i + 1] = newest[-centre];
-    }
-  }
-
-private:
-  int M = 1, L = 1, centre = 0, pos = 0;
-  std::vector<float> taps;
-  std::vector<float> hist;
-};
+// x2 interpolator of the suite. Group delay: M samples of the output rate.
+using HalfbandUp = rnode::HalfbandInterpolator<float>;
 
 // /2 decimator aligned on the even input samples. Group delay: M input samples.
 class HalfbandDown

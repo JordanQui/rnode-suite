@@ -66,7 +66,7 @@ void Engine::prepare(double sampleRate)
 void Engine::applyOversampling(int index)
 {
   osIndex = std::clamp(index, 0, 2);
-  osFactor = 1 << osIndex;
+  osFactor = rnode::oversamplingFactor(double(hostSr), osIndex);
   rateMode = std::clamp(pi(modelRate), 0, 1);
   outRate.set(hostSr * double(osFactor));
   const bool hd = rateMode == kRateHd;

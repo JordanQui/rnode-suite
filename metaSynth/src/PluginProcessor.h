@@ -86,6 +86,7 @@ private:
   std::vector<float> captureValues() const;
   void programChangeFromMidi(int index); // audio thread
   void timerCallback() override;
+  void reportLatency();
   bool presetScala(const MetaPreset& pr) const;
 
   meta::Engine engine;

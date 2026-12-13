@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 
 KickProcessor::KickProcessor()
@@ -113,11 +115,18 @@ bool KickProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
+// Told to the host so that it lines the track up with the others: the decimation filters of the oversampled engine are linear phase. Message thread.
+void KickProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(paramValue(kck::oversampling))))));
+}
+
 void KickProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
   scratchL.assign(size_t(std::max(samplesPerBlock, 512)), 0.0);
   scratchR.assign(scratchL.size(), 0.0);
   engine.prepare(sampleRate);
+  reportLatency();
 }
 
 // ===========================================================================
@@ -149,7 +158,11 @@ void KickProcessor::rebuildTuning()
   ++tableVersion;
 }
 
-void KickProcessor::timerCallback() { rebuildTuning(); }
+void KickProcessor::timerCallback()
+{
+  rebuildTuning();
+  reportLatency();
+}
 
 // ===========================================================================
 // Audio

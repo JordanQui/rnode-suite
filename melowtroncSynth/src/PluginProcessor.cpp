@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 #include "dsp/FactoryPresets.h"
 
@@ -72,6 +74,12 @@ bool MelowProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
+// Told to the host so that it lines the track up with the others: one halfband chain up, one down, both linear phase. Message thread.
+void MelowProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(2.0 * rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(paramValue(mlt::oversampling))))));
+}
+
 void MelowProcessor::prepareToPlay(double sampleRate, int)
 {
   // the first note must find its tapes
@@ -81,6 +89,7 @@ void MelowProcessor::prepareToPlay(double sampleRate, int)
   int version = 0;
   if (loader.fetch(t, version)) engine.setTapes(t, version);
   engine.prepare(sampleRate);
+  reportLatency();
 }
 
 // ===========================================================================
@@ -145,6 +154,7 @@ void MelowProcessor::rebuildTuning()
 
 void MelowProcessor::timerCallback()
 {
+  reportLatency();
   rebuildTuning();
   requestTapes();
   loader.release([this] { return engine.tapesInUse(); });

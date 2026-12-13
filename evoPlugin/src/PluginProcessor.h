@@ -97,6 +97,7 @@ private:
 
   // tuning
   void timerCallback() override;
+  void reportLatency();
   int paramInt(int id) const;
   ml::MTSTuning mts;
   juce::String sclText, kbmTextValue;

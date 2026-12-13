@@ -1,5 +1,7 @@
 #include "Engine.h"
 
+#include "../../../common/dsp/Halfband.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -46,7 +48,7 @@ void Engine::prepare(double sampleRate)
 void Engine::applyOversampling(int index)
 {
   osIndex = std::clamp(index, 0, 2);
-  osFactor = 1 << osIndex;
+  osFactor = rnode::oversamplingFactor(double(hostSr), osIndex);
   const double sr = hostSr * double(osFactor);
   for (auto& v : voice_) v.setRate(hostSr, osFactor);
   dn1.reset();

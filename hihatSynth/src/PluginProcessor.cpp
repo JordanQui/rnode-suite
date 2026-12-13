@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../../common/dsp/Halfband.h"
+
 #include "PluginEditor.h"
 #include "dsp/FactoryPresets.h"
 
@@ -79,7 +81,17 @@ bool HihatProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
   return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void HihatProcessor::prepareToPlay(double sampleRate, int) { engine.prepare(sampleRate); }
+// Told to the host so that it lines the track up with the others: the decimation filters of the oversampled engine are linear phase. Message thread.
+void HihatProcessor::reportLatency()
+{
+  if (getSampleRate() > 0.0) setLatencySamples(juce::roundToInt(rnode::decimationDelay(rnode::oversamplingFactor(getSampleRate(), juce::roundToInt(paramValue(hht::oversampling))))));
+}
+
+void HihatProcessor::prepareToPlay(double sampleRate, int)
+{
+  engine.prepare(sampleRate);
+  reportLatency();
+}
 
 // ===========================================================================
 // Microtuning
@@ -112,6 +124,7 @@ void HihatProcessor::rebuildTuning()
 
 void HihatProcessor::timerCallback()
 {
+  reportLatency();
   rebuildTuning();
   textEngine = juce::roundToInt(paramValue(hht::engine));
 }

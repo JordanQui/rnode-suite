@@ -45,7 +45,9 @@ void Engine::prepare(double sampleRate)
 void Engine::applyOversampling(int index)
 {
   osIndex = std::clamp(index, 0, kMaxOsIndex);
-  osFactor = 1 << osIndex;
+  osFactor = rnode::oversamplingFactor(double(hostSr), osIndex);
+  osStages = 0;
+  while ((1 << osStages) < osFactor) ++osStages;
   sr = hostSr * float(osFactor);
   block = std::clamp(int(std::lround(sr / 1500.f)), 8, kMaxBlock); // ~1.5 kHz control rate
   for (auto& v : voiceArr) v.setRate(sr);
@@ -282,7 +284,7 @@ void Engine::process(float* outL, float* outR, int n)
     // decimation cascade, highest rate first
     const float* srcL = fifoL;
     const float* srcR = fifoR;
-    for (int st = osIndex - 1; st >= 0; --st)
+    for (int st = osStages - 1; st >= 0; --st)
     {
       const int outLen = len << st;
       float* dL = st == 0 ? L : decTmp[st & 1][0];
@@ -292,7 +294,7 @@ void Engine::process(float* outL, float* outR, int n)
       srcL = dL;
       srcR = dR;
     }
-    if (osIndex == 0)
+    if (osStages == 0)
     {
       std::copy(fifoL, fifoL + len, L);
       std::copy(fifoR, fifoR + len, R);

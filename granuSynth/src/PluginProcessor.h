@@ -98,6 +98,7 @@ private:
   void render(double* L, double* R, int n, juce::MidiBuffer& midi);
   void handleAsyncUpdate() override;
   void timerCallback() override;
+  void reportLatency();
   static bool isPerformanceSetting(int id) { return id == granu::oversampling || id == granu::volume; }
   std::vector<float> captureValues() const;
   void programChangeFromMidi(int index);
