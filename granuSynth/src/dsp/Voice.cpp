@@ -144,7 +144,7 @@ void Voice::renderGrains(const VoiceCtx& c, double ratio, double* L, double* R)
     const double step = g.dir * g.pitchMul * ratio;
     const double as = std::abs(step);
     // pitched up grains read the band limited mip levels
-    const int level = as <= 1.25 ? 0 : (as <= 2.5 ? 1 : 2);
+    const int level = SampleData::levelFor(double(as));
     const double scale = 1.0 / double(1 << level);
     double pos = g.pos;
     double ph = g.phase;

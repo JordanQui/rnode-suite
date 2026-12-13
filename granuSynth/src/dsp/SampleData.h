@@ -1,5 +1,5 @@
 // A loaded sample, ready for the audio thread: float channels (lossless for the files, read in double) at the file's
-// own rate, two extra mip levels (/2, /4, halfband filtered) so that grains
+// own rate, five extra mip levels (/2 .. /32, halfband filtered) so that grains
 // pitched up read band limited data, an overview for the waveform display and
 // a normalisation gain. Immutable once built (shared read only between the
 // audio thread and the editor).
@@ -12,13 +12,15 @@
 #include <string>
 #include <vector>
 
+#include "../../../common/dsp/SincReader.h"
+
 namespace granu
 {
 
 struct SampleData
 {
-  static constexpr int kLevels = 3;
-  static constexpr int kPad = 4;          // zeros before / after every level
+  static constexpr int kLevels = 6;
+  static constexpr int kPad = 8;          // zeros before / after every level
   static constexpr int kOverview = 2048;  // display buckets
 
   uint64_t seq = 0;      // load order (set by the owner)
@@ -39,28 +41,35 @@ struct SampleData
   int64_t levelLength(int level) const { return len[level]; }
   double seconds() const { return double(length) / sampleRate; }
 
-  // 4 point Hermite read at a fractional position (in samples of the level),
+  // band limited read at a fractional position (in samples of the level),
   // zero outside the sample
   inline void read(int level, double pos, double& l, double& r) const
   {
     const int64_t n = len[level];
     if (!(pos > -2.0 && pos < double(n + 1)))
     {
-      l = r = 0.0;
+      l = r = 0;
       return;
     }
     const double fl = std::floor(pos);
     const int64_t i = int64_t(fl);
-    const double f = double(pos - fl);
-    auto herm = [&](const float* d) {
-      const double y0 = d[i - 1], y1 = d[i], y2 = d[i + 1], y3 = d[i + 2];
-      const double c1 = 0.5 * (y2 - y0);
-      const double c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
-      const double c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
-      return ((c3 * f + c2) * f + c1) * f + y1;
-    };
-    l = herm(data(level, 0));
-    r = channels > 1 ? herm(data(level, 1)) : l;
+    if (channels > 1)
+    {
+      float a, b;
+      rnode::SincReader::read2(data(level, 0) + i, data(level, 1) + i, pos - fl, a, b);
+      l = a;
+      r = b;
+    }
+    else l = r = rnode::SincReader::read(data(level, 0) + i, pos - fl);
+  }
+
+  // level to read at |ratio| samples of level 0 per output sample: the first one
+  // whose own ratio stays under 1.25
+  static int levelFor(double ratio)
+  {
+    int l = 0;
+    for (double lim = 1.25; l < kLevels - 1 && ratio > lim; lim *= 2.0) ++l;
+    return l;
   }
 
   // raw sample of level 0 (integer index, zero outside)

@@ -166,7 +166,7 @@ void Voice::renderGrains(int n, float* L, float* R)
     if (!g.active) continue;
     const float as = std::abs(g.rate);
     // pitched up grains read the band limited mip levels
-    const int level = as <= 1.25f ? 0 : (as <= 2.5f ? 1 : 2);
+    const int level = SampleData::levelFor(double(as));
     const float end = g.h + g.a;
     for (int i = g.startAt; i < n; ++i)
     {
@@ -228,7 +228,7 @@ void Voice::render(const VoiceCtx& c, float* dryL, float* dryR, float* sendL, fl
   if (mode == kModeTape)
   {
     const double ar = std::abs(headRate);
-    const int level = ar <= 1.25 ? 0 : (ar <= 2.5 ? 1 : 2);
+    const int level = SampleData::levelFor(double(ar));
     for (int i = 0; i < n && !sourceDone; ++i)
     {
       readAt(level, playhead, srcL[i], srcR[i]);

@@ -11,8 +11,8 @@ namespace krypt
 // delay so that every level lines up with level 0)
 static std::vector<float> halve(const std::vector<float>& src, int64_t n, int64_t& outLen)
 {
-  static const std::vector<double> h = halfbandTaps(15, 7.0);
-  constexpr int M = 15;
+  static const std::vector<double> h = halfbandTaps(31, 8.0);
+  constexpr int M = 31;
   std::vector<float> taps;
   std::vector<int> offs;
   for (int j = 0; j < 2 * M + 1; ++j)
@@ -44,6 +44,7 @@ static std::vector<float> halve(const std::vector<float>& src, int64_t n, int64_
 std::unique_ptr<SampleData> SampleData::build(std::vector<float> left, std::vector<float> right, int channels,
                                               double sampleRate, std::string path, std::string name)
 {
+  rnode::SincReader::warmUp(); // not on the audio thread
   auto s = std::make_unique<SampleData>();
   s->path = std::move(path);
   s->name = std::move(name);
