@@ -350,6 +350,8 @@ void Voice::render(const BlockContext& c, d2* bus)
   const float stK = float(std::exp(-1. / (stTau * sr)));
   const float stG = tanWarp(float(std::min(p[stTone], 0.42 * sr)), float(kPi / sr)), stA = 1.f / (1.f + stG * (stG + 1.1f));
   const float stRate = float(std::min(1., p[stTone] * 1.7 / sr));
+  // white noise and the fall of a grain: the same sound at every rate (96 kHz = 1)
+  const float stWhite = float(std::sqrt(sr / 96000.)), stFall = float(std::pow(0.9, 96000. / sr));
 
   const float fbLp = float(1. - std::exp(-2. * kPi * p[fbTone] / sr)), fbDc = float(1. - std::exp(-2. * kPi * 12. / sr));
   const float level = 1.7f;
@@ -437,14 +439,14 @@ void Voice::render(const BlockContext& c, d2* bus)
       float s;
       switch (stType)
       {
-        case kStrNoise: s = rng.bi() * stEnv; break;
+        case kStrNoise: s = rng.bi() * stWhite * stEnv; break;
         case kStrCrackle: // logistic map, held: grains that never repeat
           stPh += stRate;
           if (stPh >= 1.f) { stPh -= 1.f; stX = 3.93f * stX * (1.f - stX); stHold = 2.f * stX - 1.f; }
           s = stHold * std::abs(stHold) * stEnv * 1.3f;
           break;
         case kStrScatter: // a handful of grains, fewer and fewer
-          stHold *= 0.9f;
+          stHold *= stFall;
           if (rng.uni() < stRate * 0.12f * stEnv) stHold = rng.bi() * 3.f;
           s = stHold * std::sqrt(stEnv);
           break;

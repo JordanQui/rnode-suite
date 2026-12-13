@@ -173,7 +173,9 @@ public:
     static const float pan[8] = {0.f, 0.7f, -0.7f, -0.45f, 0.5f, 0.9f, -0.9f, 0.25f};
     const double f0 = std::max(std::abs(f[0]), 1e-5);
     // a driven body loses more: |c| goes down with the energy
-    const double nl = 1. - std::min(0.004, 0.00025 * double(energy));
+    // (per sample at 96 kHz, 2x at a 48 kHz host: carried to the other rates)
+    const double nl = std::pow(1. - std::min(0.004, 0.00025 * double(energy)), 96000. / sr);
+    const double level = 0.42 * std::sqrt(96000. / sr); // 1 - r goes as 1 / sr: +3 dB per doubling without it
     for (int i = 0; i < 8; ++i)
     {
       const double fi = std::abs(f[i]);
@@ -185,7 +187,7 @@ public:
       cr[a][b] = on ? float(r * nl * std::cos(ang)) : 0.f;
       ci[a][b] = on ? float(r * nl * std::sin(ang)) : 0.f;
       // about the same loudness for short and long decays
-      const float g = on ? float(0.42 * std::sqrt(1. - r)) : 0.f;
+      const float g = on ? float(level * std::sqrt(1. - r)) : 0.f;
       gain[a][b] = g;
       gl[a][b] = 1.f - float(width) * pan[i];
       gr[a][b] = 1.f + float(width) * pan[i];

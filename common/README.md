@@ -77,6 +77,16 @@ Il perdait 3 dB dans la bande audible à chaque doublement de cadence. Le niveau
 - **Solution** : les voix parties ensemble sont réparties sur un demi-pas ; une note seule part sans retard. **Mesure** (FFT 8192, tampon de 128) : pire bloc 97 → 27 % à 8 voix, 183 → 45 % à 16 voix.
 - **Compatibilité** : les notes transposées très haut perdent leur timbre replié. Les accords spectraux ne sont plus en phase entre voix : « Formant Keys » environ 1,3 dB plus bas. La 8e voix d'un accord part jusqu'à 19 ms plus tard en FFT 8192 (5 ms en 2048).
 
+### E340 : corps résonant et frappes
+- **Défaut** : le gain du corps, sa perte non linéaire, le bruit de frappe et la chute des grains « Scatter » étaient comptés par échantillon. Le corps sortait 3 dB plus fort à chaque doublement de cadence.
+- **Solution** : valeurs de référence à 96 kHz (2x à 48 kHz, réglage par défaut), reportées aux autres cadences.
+- **Mesure** (128 programmes, 3 positions de note) : programmes à plus de 1 dB d'écart entre 48 et 192 kHz, 39 → 9 ; « Rail » +2,6 → 0,0 dB. Aucun changement à 48 kHz en 2x ; le réglage 1x ou 4x change légèrement de niveau.
+
 ## Écarts examinés qui ne sont pas des défauts du moteur
 - **Serge « Jaw Harp Bone »** : 10 dB d'écart entre cadences, mais aussi 12 dB à cadence égale selon l'instant de la frappe. Ses modulateurs tournent librement ; sur 12 s les quatre cadences se valent.
+- **MetaSynth « Glass Choir », « Ring Machine », PPG « Init », « PWM Strings »** : sur 16 notes, moyennes égales à moins de 0,7 dB, dans la dispersion d'une note à l'autre.
+
+## Reste à examiner
+- **EMS** : +0,6 à +1,7 dB à 192 kHz sur « Scraped Wire », « Hollow Pipe », « Wire Harp » (cause non cherchée).
+- **Evo « 093 Koto Wood »** : dispersion de 6,7 dB à 192 kHz contre 0,6 dB à 48 kHz.
 - **Granu et Krypt mesurés muets** : les échantillons se chargent en arrière-plan et le banc n'attendait pas ; le Krypt était joué hors de ses pads. `lab.py` attend le chargement (`--wait`) et joue la bonne note. Les rendus `dspLab/baseline` de ces deux instruments sont inutilisables.
