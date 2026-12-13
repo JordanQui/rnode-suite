@@ -24,3 +24,7 @@ snareSynth/x
 
 # Sequential service documents: licensed for repair only, never publish
 evoPlugin/Evolver Desktop Service Documentation/
+
+# dspLab: local renders and reference builds
+dspLab/baseline/
+dspLab/out/
