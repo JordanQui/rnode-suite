@@ -5,7 +5,7 @@
 //  - OtaLowpass    : OTA cascade with tanh stages (Huovilainen), 2/4 pole,
 //                    bass kept at high resonance, zero delay feedback solver;
 //  - SvfFilter     : zero delay feedback state variable filter with a
-//                    saturating integrator (band / high pass modes);
+//                    saturating resonance (band / high pass modes);
 //  - AdaaClipper   : tanh drive with first order antiderivative
 //                    anti-aliasing;
 //  - EvoDistortion : the Evolver's distortion + noise gate stage;
@@ -14,6 +14,7 @@
 #pragma once
 
 #include "../../../common/dsp/Halfband.h"
+#include "../../../common/dsp/Svf.h"
 
 #include <algorithm>
 #include <cmath>
@@ -219,25 +220,18 @@ private:
 // ---------------------------------------------------------------------------
 struct SvfFilter
 {
-  float s1 = 0.f, s2 = 0.f;
-  void reset() { s1 = s2 = 0.f; }
+  rnode::SatSvf<float> f;
+  void reset() { f.reset(); }
 
   // res 0..1. highpass: true -> HP output, false -> BP output
   float process(float x, float cutoffHz, float res, bool highpass, float sr)
   {
-    const float fc = clampf(cutoffHz, 10.f, 0.45f * sr);
-    const float g = std::tan(kPi * fc / sr);
-    const float k = 2.f - 1.96f * clampf(res, 0.f, 1.f); // damping
-    const float hp = (x - (k + g) * s1 - s2) / (1.f + g * (k + g));
-    const float v1 = g * hp;
-    const float bp = v1 + s1;
-    s1 = bp + v1;
-    // saturating integrator: the resonance compresses instead of exploding
-    s1 = 2.f * fastTanh(0.5f * s1);
-    const float v2 = g * bp;
-    const float lp = v2 + s2;
-    s2 = lp + v2;
-    return highpass ? hp : bp * (0.5f + 0.5f * k);
+    // the resonance compresses (common/dsp/Svf.h) instead of exploding
+    constexpr float kLimit = float(rnode::SatSvf<float>::limiterFor(192000.0));
+    const float g = std::tan(kPi * clampf(cutoffHz, float(10), float(0.45) * sr) / sr);
+    const float k = float(2) - float(1.96) * clampf(res, float(0), float(1)); // damping
+    const auto o = f.process(x, g, k, kLimit);
+    return highpass ? o.hp : o.bp * (float(0.5) + float(0.5) * k);
   }
 };
 

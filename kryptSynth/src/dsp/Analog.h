@@ -1,8 +1,8 @@
 // Small DSP helpers shared by the engine (from granuSynth / evoPlugin):
 //  - fast tanh, table sine, random generator, hash noise;
 //  - SvfLowpass  : zero delay feedback state variable low-pass (TPT), the
-//                  Krypt sampler filter: 12 dB, resonance, gently saturated
-//                  band state so that high resonance stays musical;
+//                  Krypt sampler filter: 12 dB, resonance, damping that grows
+//                  with the level so that high resonance stays musical;
 //  - halfband FIR taps (mip levels of the samples);
 //  - DC blocker.
 #pragma once
@@ -11,6 +11,8 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+
+#include "../../../common/dsp/Svf.h"
 
 namespace krypt
 {
@@ -79,24 +81,17 @@ inline float hashNoise(int64_t index, uint32_t seed)
 // (Butterworth), 1 = near self oscillation.
 struct SvfLowpass
 {
-  float s1 = 0.f, s2 = 0.f;
-  void reset() { s1 = s2 = 0.f; }
+  rnode::SatSvf<float> f;
+  void reset() { f.reset(); }
 
   static float gOf(float cutoffHz, float sr) { return std::tan(kPi * clampf(cutoffHz, 10.f, 0.45f * sr) / sr); }
   static float kOf(float res) { return 1.4142136f - 1.38f * clampf(res, 0.f, 1.f); }
 
   float process(float x, float g, float k)
   {
-    const float hp = (x - (k + g) * s1 - s2) / (1.f + g * (k + g));
-    const float v1 = g * hp;
-    const float bp = v1 + s1;
-    s1 = bp + v1;
-    // saturating integrator: the resonance compresses instead of exploding
-    s1 = 2.f * fastTanh(0.5f * s1);
-    const float v2 = g * bp;
-    const float lp = v2 + s2;
-    s2 = lp + v2;
-    return lp;
+    // the resonance compresses (common/dsp/Svf.h) instead of exploding
+    constexpr float kLimit = float(rnode::SatSvf<float>::limiterFor(48000.0));
+    return f.process(x, g, k, kLimit).lp;
   }
 };
 

@@ -8,7 +8,7 @@
 //                    the bass thins out as the emphasis rises, self
 //                    oscillation at the top of the emphasis;
 //  - SvfFilter     : zero delay feedback state variable filter with a
-//                    saturating integrator (band / high pass modes);
+//                    saturating resonance (band / high pass modes);
 //  - AdaaClipper   : tanh drive with first order antiderivative
 //                    anti-aliasing;
 //  - Drift         : slow random pitch drift of the oscillators (evo "slop");
@@ -17,6 +17,7 @@
 #pragma once
 
 #include "../../../common/dsp/Halfband.h"
+#include "../../../common/dsp/Svf.h"
 
 #include <algorithm>
 #include <cmath>
@@ -189,25 +190,18 @@ struct Ssm2044
 // ---------------------------------------------------------------------------
 struct SvfFilter
 {
-  double s1 = 0., s2 = 0.;
-  void reset() { s1 = s2 = 0.; }
+  rnode::SatSvf<double> f;
+  void reset() { f.reset(); }
 
   // res 0..1. highpass: true -> HP output, false -> BP output
   double process(double x, double cutoffHz, double res, bool highpass, double sr)
   {
-    const double fc = clampf(cutoffHz, 10., 0.45 * sr);
-    const double g = std::tan(kPi * fc / sr);
-    const double k = 2. - 1.96 * clampf(res, 0., 1.); // damping
-    const double hp = (x - (k + g) * s1 - s2) / (1. + g * (k + g));
-    const double v1 = g * hp;
-    const double bp = v1 + s1;
-    s1 = bp + v1;
-    // saturating integrator: the resonance compresses instead of exploding
-    s1 = 2. * fastTanh(0.5 * s1);
-    const double v2 = g * bp;
-    const double lp = v2 + s2;
-    s2 = lp + v2;
-    return highpass ? hp : bp * (0.5 + 0.5 * k);
+    // the resonance compresses (common/dsp/Svf.h) instead of exploding
+    constexpr double kLimit = double(rnode::SatSvf<double>::limiterFor(96000.0));
+    const double g = std::tan(kPi * clampf(cutoffHz, double(10), double(0.45) * sr) / sr);
+    const double k = double(2) - double(1.96) * clampf(res, double(0), double(1)); // damping
+    const auto o = f.process(x, g, k, kLimit);
+    return highpass ? o.hp : o.bp * (double(0.5) + double(0.5) * k);
   }
 };
 
