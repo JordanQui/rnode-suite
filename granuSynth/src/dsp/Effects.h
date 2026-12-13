@@ -182,7 +182,9 @@ struct FdnReverb
     const double mixCoef = 1.0 - std::exp(-1.0 / (0.01 * sr));
     double g[kLines];
     for (int i = 0; i < kLines; ++i) g[i] = std::pow(10.0, -3.0 * len[i] / (sr * std::max(decaySec, 0.05)));
-    const double c = 1.0 - 0.85 * clampf(damp, 0.0, 1.0);
+    // the pole is set for 48 kHz and carried to the host rate: used as it is, the
+    // cutoff followed the rate and the tail was brighter at 96 and 192 kHz
+    const double c = double(1) - std::pow(double(0.85) * clampf(damp, double(0), double(1)), double(48000) / sr);
     const double lfoInc = 0.37 / sr;
     for (int i = 0; i < n; ++i)
     {
@@ -194,7 +196,7 @@ struct FdnReverb
       for (int k = 0; k < kLines; ++k)
       {
         const double mod = 6.0 * sin2pi(lfo + double(k) * 0.125) * (sr / 48000.0);
-        const double v = readLinear(line[k], size[k], double(w[k]) - len[k] - mod - 8.0);
+        const double v = readLinear(line[k], size[k], double(w[k]) - len[k] - mod - double(8) * (sr / double(48000)));
         lp[k] += c * (v - lp[k]);
         y[k] = lp[k] * g[k];
       }

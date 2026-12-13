@@ -102,7 +102,9 @@ struct PadReverb
     decaySm += 0.05f * (std::max(decaySec, 0.05f) - decaySm);
     float g[kLines];
     for (int i = 0; i < kLines; ++i) g[i] = std::pow(10.f, -3.f * len[i] / (sr * decaySm));
-    const float c = 1.f - 0.85f * clampf(damp, 0.f, 1.f);
+    // the pole is set for 48 kHz and carried to the host rate: used as it is, the
+    // cutoff followed the rate and the tail was brighter at 96 and 192 kHz
+    const float c = float(1) - std::pow(float(0.85) * clampf(damp, float(0), float(1)), float(48000) / sr);
     const float lfoInc = 0.37f / sr;
     float peak = 0.f;
     for (int i = 0; i < n; ++i)
@@ -115,7 +117,7 @@ struct PadReverb
       for (int k = 0; k < kLines; ++k)
       {
         const float mod = 6.f * sin2pi(lfo + float(k) * 0.125f) * (sr / 48000.f);
-        const float v = readLinear(line[k], size[k], float(w[k]) - len[k] - mod - 8.f);
+        const float v = readLinear(line[k], size[k], float(w[k]) - len[k] - mod - float(8) * (sr / float(48000)));
         lp[k] += c * (v - lp[k]);
         y[k] = lp[k] * g[k];
       }

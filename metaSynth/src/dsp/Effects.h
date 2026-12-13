@@ -108,7 +108,7 @@ struct Resochord
     idle = false;
     static const float pans[kStrings] = {-0.8f, 0.8f, -0.45f, 0.45f, -0.15f, 0.15f};
     const float* iv = chordIntervals(chord);
-    const float c0 = 1.f - 0.92f * clampf(damp, 0.f, 1.f); // loop low-pass coefficient
+    const float c0 = 1.f - std::pow(0.92f * clampf(damp, 0.f, 1.f), 48000.f / sr); // loop low-pass coefficient (48 kHz pole)
     float target[kStrings], g[kStrings], inGain[kStrings], gl[kStrings], gr[kStrings], c[kStrings];
     for (int s = 0; s < kStrings; ++s)
     {
@@ -330,7 +330,9 @@ struct FdnReverb
     const float glide = smoothCoef(1.f / sr, 0.02f);
     float g[kLines];
     for (int i = 0; i < kLines; ++i) g[i] = std::pow(10.f, -3.f * len[i] / (sr * std::max(decaySec, 0.05f)));
-    const float c = 1.f - 0.85f * clampf(damp, 0.f, 1.f);
+    // the pole is set for 48 kHz and carried to the host rate: used as it is, the
+    // cutoff followed the rate and the tail was brighter at 96 and 192 kHz
+    const float c = float(1) - std::pow(float(0.85) * clampf(damp, float(0), float(1)), float(48000) / sr);
     if (idle)
     {
       for (int i = 0; i < kLines; ++i) gSm[i] = g[i];
@@ -349,7 +351,7 @@ struct FdnReverb
       for (int k = 0; k < kLines; ++k)
       {
         const float mod = 6.f * sin2pi(lfo + float(k) * 0.125f) * (sr / 48000.f);
-        const float v = readHermite(line[k], size[k], float(w[k]) - len[k] - mod - 8.f);
+        const float v = readHermite(line[k], size[k], float(w[k]) - len[k] - mod - float(8) * (sr / float(48000)));
         lp[k] += cSm * (v - lp[k]);
         gSm[k] += glide * (g[k] - gSm[k]);
         y[k] = lp[k] * gSm[k];
