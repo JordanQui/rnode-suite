@@ -46,7 +46,8 @@ void EvolverEngine::prepare(double sampleRate)
   heldNotes.reserve(128);
   heldMpe.reserve(128);
   chorus.prepare(hostSr);
-  haas.prepare(hostSr);
+  wide.allocate(hostSr);
+  wide.setRate(hostSr);
   // 2x -> 1x: 95 taps, ~90 dB stop band from 0.56 fs (flat to ~21 kHz at 48k)
   // 4x -> 2x, 8x -> 4x: 23 taps (they only protect what the next stage keeps)
   for (int c = 0; c < 2; ++c)
@@ -670,7 +671,7 @@ void EvolverEngine::postProcess(float* outL, float* outR, int n)
   // the audio band; the former +0.6 dB at 90 Hz / -1 dB above 14 kHz of the
   // Analog Character had no circuit behind it)
   chorus.process(outL, outR, n, pi(chorusMode), clampf(p[chorusMix] + goff[dChorusMix], 0.f, 100.f) / 100.f);
-  haas.process(outL, outR, n, clampf(p[haasTime] + goff[dHaas], 0.f, 300.f) * 0.1f, pi(haasSide));
+  wide.process(clampf(p[haasTime] + goff[dWide], 0.f, 100.f) / 100.f, outL, outR, n);
   float peak = 0.f;
   for (int i = 0; i < n; ++i)
   {

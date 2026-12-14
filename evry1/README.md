@@ -96,7 +96,7 @@ spectre ; les autres sont les mêmes cas de bruit / chaos que ci-dessous. Bessel
   remis au défaut du SynthDef quand on change de synthé, grisés quand le synthé les ignore.
   **Release** : facteur sur le `rls` du SynthDef. Courbes de pression et de slide, spread
   (`~mpeNotePanSpread`), 16 voix.
-- **Tranche** (`\mpeStrip`) : EQ 4 bandes, chorus (0,23 / 0,27 Hz), Haas, pan. **Back-end** :
+- **Tranche** (`\mpeStrip`) : EQ 4 bandes, chorus (0,23 / 0,27 Hz), Wide (copie retardée dans le side seulement, à la place du Haas), pan. **Back-end** :
   distorsion + gate de l'Evolver par voix, Analog Character (toujours à 100, sans potard), niveau, étage de
   sortie. Microtuning (Scala, MTS-ESP) comme les autres RNODE.
 - **Ampli de ligne** (Analog Character, `src/dsp/LineAmp.h`) : étage à transistor modélisé comme un circuit

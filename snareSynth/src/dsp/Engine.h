@@ -15,7 +15,7 @@
 #include "Distortion.h"
 #include "Oversampling.h"
 #include "Params.h"
-#include "Haas.h"
+#include "../../../common/dsp/Wide.h"
 #include "LineAmp.h"
 #include "Voice.h"
 
@@ -104,7 +104,7 @@ private:
   ac::VcoJitter jitter;
   ac::AsymStage vca;
   LineAmp lineAmp; // line output amplifier of the voice (Analog Character)
-  Haas haas;       // the Haas of the MDM1 channel strip
+  rnode::Wide<real> wide; // stereo width, after the line amplifier
   real panX = 2.0, panGL = 1.0, panGR = 1.0; // pan gains of the last position
   int scopeDecim = 0;
 };

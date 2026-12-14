@@ -224,30 +224,37 @@ void EvryProcessor::render(evry::Real* L, evry::Real* R, juce::MidiBuffer& midi,
   if (pos < n) engine.process(L + pos, R + pos, n - pos);
 }
 
-// 64-bit host buffers: the engine writes straight into them
+// 64-bit host buffers: the engine writes straight into them (mono bus: sliced)
 void EvryProcessor::processBlock(juce::AudioBuffer<double>& buffer, juce::MidiBuffer& midi)
 {
   juce::ScopedNoDenormals noDenormals;
   const int n = buffer.getNumSamples();
   prepareBlock(midi, n);
-  double* L = buffer.getWritePointer(0);
-  double* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : L;
-  render(L, R, midi, n);
+  if (buffer.getNumChannels() > 1) render(buffer.getWritePointer(0), buffer.getWritePointer(1), midi, n);
+  else renderSliced(buffer, midi, n);
   for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear(c, 0, n);
 }
 
-// 32-bit host buffers: rendered in double, in slices of the scratch buffer,
-// converted on output only
 void EvryProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
   juce::ScopedNoDenormals noDenormals;
   const int n = buffer.getNumSamples();
   prepareBlock(midi, n);
+  renderSliced(buffer, midi, n);
+  for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear(c, 0, n);
+}
+
+// 32-bit host buffers or a mono bus: rendered in double, in slices of the
+// scratch buffer, converted on output only. Mono = the sum of both sides (one
+// side alone would be coloured by Wide)
+template <typename T>
+void EvryProcessor::renderSliced(juce::AudioBuffer<T>& buffer, juce::MidiBuffer& midi, int n)
+{
   const int chunk = scratch.getNumSamples();
   double* sL = scratch.getWritePointer(0);
   double* sR = scratch.getWritePointer(1);
-  float* L = buffer.getWritePointer(0);
-  float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
+  T* L = buffer.getWritePointer(0);
+  T* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
   for (int start = 0; start < n; start += chunk)
   {
     const int len = std::min(chunk, n - start);
@@ -258,12 +265,16 @@ void EvryProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
       sliceMidi.addEvents(midi, start, len, -start);
       events = &sliceMidi;
     }
-    render(sL, R != nullptr ? sR : sL, *events, len);
-    for (int i = 0; i < len; ++i) L[start + i] = float(sL[i]);
+    render(sL, sR, *events, len);
     if (R != nullptr)
-      for (int i = 0; i < len; ++i) R[start + i] = float(sR[i]);
+      for (int i = 0; i < len; ++i)
+      {
+        L[start + i] = T(sL[i]);
+        R[start + i] = T(sR[i]);
+      }
+    else
+      for (int i = 0; i < len; ++i) L[start + i] = T(0.5 * (sL[i] + sR[i]));
   }
-  for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear(c, 0, n);
 }
 
 // ===========================================================================

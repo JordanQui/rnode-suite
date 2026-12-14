@@ -25,6 +25,7 @@ struct HitParams
   double touch = 0.;    // aftertouch 0..1
   double touchDepth = 0., touchTime = 0.25;
   bool gate = true;
+  bool choked = false;  // a new hit took over (one-shot engines: key up is not a choke)
 };
 
 // The hat filter (~drumHatFilter): RHPF then RLPF with a shared resonance, an
@@ -96,6 +97,7 @@ public:
 };
 
 std::unique_ptr<ModelBase> makeAdditiveRide();
+std::unique_ptr<ModelBase> makeAdditiveHat(bool tr808); // 808 HH, else 909 HH
 std::unique_ptr<ModelBase> makeModel(int engineIndex);
 
 } // namespace hht

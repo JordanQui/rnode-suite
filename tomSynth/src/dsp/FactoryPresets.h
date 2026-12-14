@@ -81,7 +81,7 @@ inline const std::vector<FactoryPreset>& factoryPresets()
                           {{wheelParam(1), 0.5}, {wheelParam(0), 0.35}}));
     // aftertouch holds the tom under the finger
     v.push_back(tomPreset("Touch Tom", k808Tom, {{"decay", 1.2}}, {{touchDepth, 1.}, {touchTime, 0.12}}));
-    v.push_back(tomPreset("Wide Toms", kModoTom, {{"stick", 0.7}}, {{spread, 60.}, {haasMix, 40.}, {haasFreq, 1500.}}));
+    v.push_back(tomPreset("Wide Toms", kModoTom, {{"stick", 0.7}}, {{spread, 60.}, {haasMix, 40.}}));
     return v;
   }();
   return presets;

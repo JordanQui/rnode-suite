@@ -47,7 +47,7 @@ Pour MODAL (et MI, moins fort), le **crack** de la peau : au-delà du dixième m
 - **Molette** : une destination au choix (Muffle, Color, Snappy, Decay, Tune, Wire Tone, Stick, Drive), profondeur bipolaire.
 - **Aftertouch** (canal, et polyphonique sur la note qui sonne) sur le VCA, comme `~drumGateEnv` : à droite, la frappe dure TOUCH HIT puis la pression tient le son (lissage de 10 ms en montée, 60 ms en descente, comme le MDM1). À gauche, la pression étouffe la caisse. Ici le choke est physique : c'est une main sur la peau qui amortit peaux, timbre et fût. Relâcher la pression ne fait pas revenir le son (mesuré : −16 dB avant, rien après).
 - **Hit spread** : chaque frappe tombe à sa propre place aléatoire dans le champ stéréo (au centre : le niveau mono des deux côtés, comme `~drumOut`).
-- **Haas** (tranche `\drumStrip` du MDM1, repris de kickSynth) : au-dessus du crossover (80 Hz .. 8 kHz) le côté droit est retardé (1 .. 40 ms, interpolation cubique), fondu à puissance constante avec le son sec ; les graves ne bougent pas. À 0 il est contourné (sortie identique, aucun coût).
+- **Wide** (`common/dsp/Wide.h`, remplace le Haas du MDM1) : un seul réglage. Le son reste intact au centre ; une copie retardée de 7 ms et légèrement diffusée, sans les graves (300 Hz), va seulement dans le side. En mono, rien ne change. À 0 la sortie est identique au bit près.
 - **Hauteur** : la caisse sonne à TUNE sur la note 60 (C3, la référence des snares du MDM1). +12 donne l'octave au-dessus (Key Track 100 %).
 - **Note off** : *One Shot* (la caisse sonne jusqu'au bout) ou *Gate* (le note off relâche le VCA en RELEASE, comme les pistes du MDM1). **Flam** : une note de grâce à 45 % de la vélocité, 4 à 60 ms avant chaque frappe.
 
@@ -67,7 +67,7 @@ L'ancienne EQ de sortie d'evoPlugin (+0,6 dB vers 90 Hz, −1 dB au-dessus de 14
 
 ## Moteur
 
-Suréchantillonné 1x / 2x / 4x (décimateurs halfband d'evoPlugin, en stéréo). Toute la sortie tourne au taux suréchantillonné : distortion, niveau, position stéréo, Haas, coupure DC et ampli de sortie (coude doux au-dessus de −2 dBFS). Coût en 4x : environ 1 % d'un cœur en jouant sans arrêt, 1,5 % dans le pire cas (MODAL + SPRING + rim + fût, decays au maximum). La voix se met en veille dès que tout s'est éteint.
+Suréchantillonné 1x / 2x / 4x (décimateurs halfband d'evoPlugin, en stéréo). Toute la sortie tourne au taux suréchantillonné : distortion, niveau, position stéréo, Wide, coupure DC et ampli de sortie (coude doux au-dessus de −2 dBFS). Coût en 4x : environ 1 % d'un cœur en jouant sans arrêt, 1,5 % dans le pire cas (MODAL + SPRING + rim + fût, decays au maximum). La voix se met en veille dès que tout s'est éteint.
 
 ## Sons d'usine
 

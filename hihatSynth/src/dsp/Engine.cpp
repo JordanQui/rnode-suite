@@ -59,7 +59,7 @@ void Engine::prepare(double sampleRate)
   decShortL.design(11, 8.0);
   decLongR.design(47, 9.0);
   decShortR.design(11, 8.0);
-  haas.allocate(hostSr * double(kMaxOversampling));
+  wide.allocate(hostSr * double(kMaxOversampling));
   osIndex = -1;
   applyOversampling(pi(oversampling));
 }
@@ -82,7 +82,7 @@ void Engine::applyOversampling(int index)
   dcCoeffs = {1. - kTwoPi * 8. / outRate.sr};
   lineAmp.setRate(outRate.sr);
   lineAmp.reset();
-  haas.setRate(outRate.sr);
+  wide.setRate(outRate.sr);
   levelCoef = 1. - std::exp(-1. / (0.006 * outRate.sr));
   levelInit = false;
   reset();
@@ -138,7 +138,7 @@ void Engine::strike(int n, double velocity)
   // MDM1: a new hit closes the gate of the previous one (it goes to its
   // release: a closed hat chokes an open one, crashes pile up)
   for (auto& v : voices)
-    if (v.gated() && (choke || v.note() == n)) v.release();
+    if (v.ringing() && (choke || v.note() == n)) v.choke();
 
   // a free voice, else the oldest released one, else the oldest
   Voice* target = nullptr;
@@ -199,7 +199,7 @@ void Engine::noteOff(int n)
 void Engine::allNotesOff()
 {
   std::fill(std::begin(held), std::end(held), false);
-  for (auto& v : voices) v.release();
+  for (auto& v : voices) v.choke();
   live.note.store(-1, std::memory_order_relaxed);
 }
 
@@ -272,10 +272,7 @@ void Engine::process(double* outL, double* outR, int n)
     level = levelTarget;
     levelInit = true;
   }
-  Haas::Settings hs;
-  hs.mix = clampd(p[haasMix] / 100., 0., 1.);
-  hs.delay = p[haasDelay];
-  hs.freq = p[haasFreq];
+  const double wideAmount = clampd(p[haasMix] / 100., 0., 1.);
   double peak = 0.;
   int done = 0;
   while (done < n)
@@ -303,8 +300,8 @@ void Engine::process(double* outL, double* outR, int n)
     // the sum of the hits; then, at the engine rate: level, output coupling,
     // output amplifier
     lineAmp.process(bufL, bufR, need, clampd(p[analog], 0., 100.) / 50.);
-    // the MDM1 channel strip: Haas (highs of the right side delayed)
-    haas.process(hs, bufL, bufR, need);
+    // WIDE: a delayed copy in the side, the dry sound in the centre
+    wide.process(wideAmount, bufL, bufR, need);
     for (int i = 0; i < need; ++i)
     {
       level += levelCoef * (levelTarget - level);

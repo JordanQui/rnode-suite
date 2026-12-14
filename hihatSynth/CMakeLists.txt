@@ -68,6 +68,7 @@ juce_add_binary_data(ride_bank NAMESPACE RideBank SOURCES assets/IstanbulRide.bi
 
 set(HHT_DSP
     src/dsp/AdditiveRide.cpp
+    src/dsp/AdditiveHats.cpp
     src/dsp/Params.cpp
     src/dsp/Catalog.cpp
     src/dsp/HatModels.cpp

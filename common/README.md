@@ -6,9 +6,10 @@ Des en-têtes sans dépendance (C++17, ni JUCE ni madronalib). Chaque synthé ga
 |---|---|
 | `Halfband.h` | décimateur et interpolateur demi-bande polyphasés, cascade `Decimator`, facteur de suréchantillonnage plafonné, latence à déclarer, découpe des blocs de contrôle aux événements MIDI |
 | `SincReader.h` | lecture d'un échantillon à une position fractionnaire (sinus cardinal fenêtré, 12 points) |
+| `Wide.h` | largeur stéréo à un réglage, façon Orban : son sec intact au centre, copie retardée (7 ms puis un passe-tout, coupée sous 300 Hz) dans le side seulement ; L + R = le son sec. Hihat, Snare, Tom, EVRY-1, Evo |
 | `Svf.h` | filtre à variable d'état dont l'amortissement croît avec le niveau |
 
-Test : `c++ -std=c++20 -O3 common/tests/halfband_test.cpp -o /tmp/t && /tmp/t`
+Tests : `c++ -std=c++20 -O3 common/tests/halfband_test.cpp -o /tmp/t && /tmp/t`, pareil avec `wide_test.cpp`
 
 # Journal de la passe qualité DSP (décembre 2026)
 

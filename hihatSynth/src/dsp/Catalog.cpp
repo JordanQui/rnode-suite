@@ -1,5 +1,7 @@
 #include "Catalog.h"
 
+#include "HatModes.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -73,6 +75,11 @@ std::string SlotSpec::text(double v) const
 #define UNIT(lab, nm, df, tip) {lab, nm, 0., 1., df, kLin, uPct, tip}
 #define TIME(lab, nm, mn, mx, df, tip) {lab, nm, mn, mx, df, kLin, uTime, tip}
 #define SWELL(mn, df) {"Swell", "Swell", mn, 8., df, kExp, uTime, "Attack: past ~0.3 s it becomes a reversed crash"}
+// 808 HH / 909 HH (AdditiveHats.cpp): the defaults are what was measured
+#define OPENING(df, tip) {"Decay", "Decay", 0.015, 4., df, kExp, uTime, tip}
+#define FILTER {"Tone", "Tone", -24., 24., 0., kLin, uSemitones, "Moves the filter, darker or brighter. The sines keep their pitch, the hat its volume"}
+#define METAL {"Metal", "Metal", -1., 1., 0., kLin, uPct, "Up: pure steady sines, ringing. Down: each one spreads into noise. 0 = the machine"}
+#define SPREAD(tip) {"Spread", "Spread", 0., 2., 1., kLin, uRatio, tip}
 #define PING {"Ping", "Ping", 0., 1.5, 0., kLin, uNum, ""}
 
 static const SlotSpec kFilter[5] = {
@@ -123,14 +130,17 @@ static const EngineSpec kEngines[kNumEngines] = {
    {ATK, DEC(1.2, 0.06), REL(3., 0.05), TONE(0.5, "Bandpass 2 .. 8 x the pitch"),
     AMT("Noise", "Noise", 0.6, 0.25, "Highpassed noise under the squares")},
    20., "6 squares (707 ratios) + noise, metallic", 0, 1, -1, 2, 2, 0.0},
-  {"808 HH", "drum808Hihat", kGroupHats, kPitchHz, 414., 2., kEnvAdsr, 5,
-   {ATK, DEC(1.5, 0.08), REL(3., 0.05), TONE(0.5, "Bandpass 150 Hz .. 8 kHz"),
-    AMT("Noise", "Noise", 0.3, 0.05, "White noise added to the squares")},
-   20., "6 squares at the 808 ratios > bandpass > highpass", 0, 1, -1, 2, 2, 0.0},
-  {"909 HH", "drum909Hihat", kGroupHats, kPitchHz, 455., 2., kEnvAdsr, 5,
-   {ATK, DEC(1.2, 0.08), REL(3., 0.05), TONE(0.6, "Bandpass 1 .. 6 x the pitch"),
-    AMT("Noise", "Noise", 0.5, 0.2, "Highpassed noise, brighter than the 808")},
-   20., "6 squares (909 ratios) + more noise, bright", 0, 1, -1, 2, 2, 0.0},
+  {"808 HH", "", kGroupHats, kPitchHz, modes::k808Pitch, 600., kEnvAsr, 5,
+   {OPENING(modes::k808Closed.decay, "Closed to open: 53 ms = the closed hat of the TR-808, 570 ms = its open hat with DECAY full up"),
+    FILTER, METAL, SPREAD("Gaps between the six oscillators: 0 = unison, x1 = the machine"),
+    UNIT("Vary", "Vary", 0., "Each hit draws other levels and another pitch")},
+   20., "TR-808 model: 6 oscillators, 166 sines > filter > VCA", -1, 0, -1, -1},
+  {"909 HH", "", kGroupHats, kPitchHz, modes::k909Pitch, 600., kEnvAsr, 6,
+   {OPENING(modes::k909.decay, "Closed to open. 121 ms = the hat that was measured"),
+    FILTER, METAL, SPREAD("Gaps between the modes of the plate: below x1 = a tighter cluster, above = wider"),
+    UNIT("Vary", "Vary", 0., "0 = every hit the same, like the ROM. Up: each hit draws other phases, levels and pitch"),
+    {"Image", "Image", 0., 2., 1., kLin, uPct, "Level of the mirror images above 14.7 kHz, the digital edge of the 909. 0 = none, 100 % = the machine"}},
+   20., "TR-909 model: 180 plate modes + their images > filter > VCA", -1, 0, -1, -1},
   {"Phys HH", "drumHihatPhys", kGroupHats, kPitchHz, 350., 2., kEnvAdsr, 6,
    {ATK, DEC(3., 0.15), REL(3., 0.05),
     UNIT("Wght", "Weight", 0.5, "Light (bright, short) .. heavy (dark, long) plate"),

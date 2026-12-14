@@ -541,7 +541,7 @@ void EvoEditor::buildSynthPage()
             4);
   row(kRow1H, kRow2H, {{lp, 4.f}, {fe, 2.f}, {vca, 3.f}, {ae, 2.f}, {e3, 4.f}});
 
-  // --- row 3: misc, feedback, delay, digital trash, chorus, Haas ------------------------
+  // --- row 3: misc, feedback, delay, digital trash, chorus, wide ------------------------
   auto* mix = section(P, "MISC");
   {
     auto* nz = knob(*mix, noiseVol, "Noise", {dNoiseLvl});
@@ -597,18 +597,17 @@ void EvoEditor::buildSynthPage()
       k->setBounds(r.withSizeKeepingCentre(r.getWidth(), std::min(r.getHeight(), 100)));
     };
   }
-  auto* hs = section(P, "HAAS");
+  auto* wd = section(P, "WIDE");
   {
-    auto* k = knob(*hs, haasTime, "Delay", {dHaas});
-    auto* sd = make<evoui::EvoChoice>(*hs, ui, haasSide, "Side");
-    k->setTooltip("Delays one channel by 0-30 ms: wide stereo image from a mono source");
-    hs->layout = [=](Section& sec) {
+    auto* k = knob(*wd, haasTime, "Wide", {dWide});
+    k->setTooltip("Wide: a short delayed copy of the sound in the side only. The sound itself stays in the centre, "
+                   "nothing changes in mono. 0 = off");
+    wd->layout = [=](Section& sec) {
       auto r = sec.inner();
-      sd->setBounds(r.removeFromTop(44).reduced(4, 2));
       k->setBounds(r.withSizeKeepingCentre(r.getWidth(), std::min(r.getHeight(), 100)));
     };
   }
-  row(kRow1H + kRow2H, kRow3H, {{mix, 2.3f}, {fb, 2.f}, {dl, 4.f}, {dig, 2.2f}, {ch, 1.8f}, {hs, 1.8f}});
+  row(kRow1H + kRow2H, kRow3H, {{mix, 2.3f}, {fb, 2.f}, {dl, 4.f}, {dig, 2.2f}, {ch, 1.8f}, {wd, 1.8f}});
 }
 
 // ===========================================================================

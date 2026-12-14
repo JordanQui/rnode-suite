@@ -85,6 +85,8 @@ private:
   void setParamValue(int id, evry::Real value); // native units, with a gesture
   void prepareBlock(juce::MidiBuffer& midi, int n);           // parameters, tuning, keyboard
   void render(evry::Real* L, evry::Real* R, juce::MidiBuffer& midi, int n); // MIDI split rendering
+  template <typename T>
+  void renderSliced(juce::AudioBuffer<T>& buffer, juce::MidiBuffer& midi, int n);
 
   evry::Engine engine;
   static constexpr int kScratch = 1024; // float path: double scratch, rendered in slices

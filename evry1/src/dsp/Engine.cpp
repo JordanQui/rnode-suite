@@ -367,7 +367,7 @@ void Engine::renderBlock(Real* L, Real* R)
   live.voices.store(active, std::memory_order_relaxed);
   live.distIn.store(float(distPeak), std::memory_order_relaxed);
 
-  // the mpeStrip: EQ, Haas, pan, then the chorus
+  // the mpeStrip: EQ, Wide, pan, then the chorus
   Strip::Settings st;
   st.eq.freq[0] = p[lowFreq];
   st.eq.freq[1] = p[mid1Freq];
@@ -381,9 +381,7 @@ void Engine::renderBlock(Real* L, Real* R)
   st.eq.q[1] = p[mid1Q];
   st.eq.q[2] = p[mid2Q];
   st.eq.q[3] = p[highQ];
-  st.haasMix = p[haasMix] / 100.;
-  st.haasDelay = p[haasDelay] / 1000.;
-  st.haasFreq = p[haasFreq];
+  st.wide = p[haasMix] / 100.;
   st.pan = p[pan] / 100.;
   strip.process(st, L, R, kB);
 

@@ -1,8 +1,8 @@
 // The MDM1 channel strip (studio/modules/drums.scd, \drumStrip, settings of
 // the mixer): 4-band EQ (BLowShelf / BPeakEQ / BPeakEQ / BHiShelf, the RBJ
-// cookbook biquads of SC, Q = 1/rq), real Haas effect (crossover: the lows
-// stay put, the highs of the right side are delayed, equal power XFade2 with
-// the dry signal), pan = translation of the stereo field (doubled travel:
+// cookbook biquads of SC, Q = 1/rq), stereo width (common/dsp/Wide.h, in place of the
+// Haas of the strip: the sound stays in the centre, a delayed copy goes in the
+// side), pan = translation of the stereo field (doubled travel:
 // at +-1 a mono hit is fully on one side, the spread keeps its width).
 // Runs at the engine rate, stereo.
 #pragma once
@@ -10,6 +10,7 @@
 #include <cmath>
 #include <vector>
 
+#include "../../../common/dsp/Wide.h"
 #include "Ugens.h"
 
 namespace tom
@@ -92,7 +93,8 @@ public:
   void prepare(Real sampleRate, Real maxRate)
   {
     sr = sampleRate;
-    delay.assign(size_t(0.05 * maxRate) + 8, 0.);
+    wide.allocate(maxRate);
+    wide.setRate(sampleRate);
     smooth = 1. - std::exp(-1. / (0.03 * sr)); // ~ Lag 0.1 (-60 dB)
     reset();
   }
@@ -101,16 +103,14 @@ public:
   {
     for (auto& c : eq)
       for (auto& b : c) b.reset();
-    for (auto& f : xo) f.reset();
-    std::fill(delay.begin(), delay.end(), 0.);
-    wpos = 0;
+    wide.reset();
     init = false;
   }
 
   struct Settings
   {
     EqSettings eq;
-    Real haasMix = 0., haasDelay = 0.015, haasFreq = 700., pan = 0.;
+    Real wide = 0., pan = 0.;
   };
 
   // block of n samples, in place
@@ -132,10 +132,7 @@ public:
       glide(cur.eq.q[b], target.eq.q[b]);
       eqOn = eqOn || std::abs(cur.eq.gain[b]) > 0.001;
     }
-    glide(cur.haasMix, target.haasMix);
-    glide(cur.haasDelay, target.haasDelay);
     glide(cur.pan, target.pan);
-    cur.haasFreq = target.haasFreq;
 
     if (eqOn)
     {
@@ -158,17 +155,8 @@ public:
         }
     }
 
-    // Haas: L = lo + hi, R = lo + hi delayed (DelayC), XFade2 with the dry
-    const Real fx = clampf(cur.haasFreq, 80., 8000.);
-    xo[0].setLpf(fx, sr);
-    xo[1].setHpf(fx, sr);
-    xo[2].setLpf(fx, sr);
-    xo[3].setHpf(fx, sr);
-    const Real mix = clampf(cur.haasMix, 0., 1.);
-    const Real xa = (mix * 2. - 1. + 1.) * kPi * 0.25;
-    const Real dryAmp = std::cos(xa), wetAmp = std::sin(xa);
-    const Real dSamples = clampf(cur.haasDelay, 0.001, 0.04) * sr;
-    const int size = int(delay.size());
+    wide.process(target.wide, L, R, n);
+
     // pan: Pan2(L, pan*2-1) + Pan2(R, pan*2+1)
     const Real p = clampf(cur.pan, -1., 1.);
     const Real aL = (clampf(p * 2. - 1., -1., 1.) + 1.) * kPi * 0.25;
@@ -176,30 +164,7 @@ public:
     const Real lToL = std::cos(aL), lToR = std::sin(aL), rToL = std::cos(aR), rToR = std::sin(aR);
     for (int i = 0; i < n; ++i)
     {
-      Real l = L[i], r = R[i];
-      // the crossover always runs so that the Haas fades in without a click
-      const Real loL = xo[0].lpf(l), hiL = xo[1].hpf(l);
-      const Real loR = xo[2].lpf(r), hiR = xo[3].hpf(r);
-      delay[size_t(wpos)] = hiR;
-      const Real rp = Real(wpos) - dSamples;
-      const Real fl = std::floor(rp);
-      const Real t = rp - fl;
-      auto at = [&](int k) {
-        int idx = int(fl) + k;
-        while (idx < 0) idx += size;
-        return delay[size_t(idx % size)];
-      };
-      const Real y0 = at(-1), y1 = at(0), y2 = at(1), y3 = at(2);
-      // DelayC: cubic interpolation
-      const Real c0 = y1, c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2. * y2 - 0.5 * y3,
-                  c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
-      const Real hiRd = ((c3 * t + c2) * t + c1) * t + c0;
-      wpos = (wpos + 1) % size;
-      if (mix > 0.0005)
-      {
-        l = l * dryAmp + (loL + hiL) * wetAmp;
-        r = r * dryAmp + (loR + hiRd) * wetAmp;
-      }
+      const Real l = L[i], r = R[i];
       L[i] = l * lToL + r * rToL;
       R[i] = l * lToR + r * rToR;
     }
@@ -208,9 +173,7 @@ public:
 private:
   Real sr = 48000., smooth = 0.01;
   Biquad eq[2][4];
-  Sos xo[4];
-  std::vector<Real> delay;
-  int wpos = 0;
+  rnode::Wide<Real> wide;
   bool init = false;
   Settings cur;
 };

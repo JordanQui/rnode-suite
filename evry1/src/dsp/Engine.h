@@ -25,7 +25,7 @@
 // controller straight in) every note gets its channel and its expression.
 // Per voice: analog character (tuning tolerance, VCO jitter, envelope
 // tolerance, OTA VCA, A/D front end) and the Evolver distortion; then the
-// mpeStrip (EQ, chorus, Haas, pan), the level and the analog output stage.
+// mpeStrip (EQ, chorus, Wide, pan), the level and the analog output stage.
 #pragma once
 
 #include <array>

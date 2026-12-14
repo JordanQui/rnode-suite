@@ -467,24 +467,21 @@ void TomEditor::buildPanel()
     };
   }
 
-  auto* st = section(P, "STRIP  -  SPREAD / HAAS / PAN");
+  auto* st = section(P, "STRIP  -  SPREAD / PAN / WIDE");
   {
     auto* sp = knob(*st, spread, "Spread");
     auto* pn = knob(*st, tom::pan, "Pan");
-    auto* hm = knob(*st, haasMix, "Haas");
-    auto* hd = knob(*st, haasDelay, "Delay");
-    auto* hf = knob(*st, haasFreq, "X-Freq");
+    auto* wd = knob(*st, haasMix, "Wide");
     sp->setTooltip("Random position of each hit within +-spread (drawn at the hit, the tail does not move)");
     pn->setTooltip("Moves the stereo field (doubled travel: at the ends a mono hit is fully on one side)");
-    hm->setTooltip("Real Haas effect: above the crossover the right side is delayed (equal power with the dry sound)");
-    hd->setTooltip("Haas delay of the right side");
-    hf->setTooltip("Haas crossover: the lows below stay in place");
+    wd->setTooltip("Wide: a short delayed copy of the sound goes in the side only. The sound itself stays in the "
+                   "centre, nothing changes in mono. 0 = off");
     st->layout = [=](Section& s) {
       auto r = s.inner();
       const int h = r.getHeight() / 2;
       auto top = r.removeFromTop(h);
       across(top.withSizeKeepingCentre(top.getWidth() * 2 / 3, top.getHeight()), {sp, pn});
-      across(r, {hm, hd, hf});
+      across(r, {wd});
     };
   }
 

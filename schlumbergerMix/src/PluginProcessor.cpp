@@ -80,16 +80,16 @@ public:
         g.fillAll(Colour(0xff09090d));
         g.setColour(pink); g.setFont(FontOptions(13,Font::bold)); g.drawText("RNODE",20,10,80,22,Justification::centredLeft);
         g.setColour(Colours::white); g.setFont(FontOptions(25,Font::bold));
-        g.drawText("UPS 5000",20,32,175,35,Justification::centredLeft);
+        g.drawText("schlumbergerMasterFX",20,32,300,35,Justification::centredLeft);
         g.setColour(Colour(0xffa4a4b0)); g.setFont(FontOptions(14));
-        g.drawText("TME 5310  /  TMP 5321",190,39,230,25,Justification::centredLeft);
+        g.drawText("TME 5310  /  TMP 5321",330,39,180,25,Justification::centredLeft);
         g.setColour(Colour(0xff272733)); g.drawHorizontalLine(77,20,630);
         for(int x : {122,528}) g.drawVerticalLine(x,90,248);
         g.setColour(Colour(0xffecebf3)); g.setFont(FontOptions(14,Font::bold));
-        g.drawText("Entrée",20,90,83,24,Justification::centred);
+        g.drawText(String::fromUTF8("Entrée"),20,90,83,24,Justification::centred);
         g.drawText("Fader",546,90,83,24,Justification::centred);
         for(int i=0;i<3;++i)
-            g.drawText(StringArray{"Graves","Présence","Aigus"}[i],140+128*i,90,112,24,Justification::centredLeft);
+            g.drawText(StringArray{"Graves",String::fromUTF8("Présence"),"Aigus"}[i],140+128*i,90,112,24,Justification::centredLeft);
         g.setColour(Colour(0xffa4a4b0)); g.setFont(FontOptions(13));
         g.drawText("Coupe-bas",140,194,110,20,Justification::centredLeft);
         g.drawText("Coupe-haut",268,194,110,20,Justification::centredLeft);

@@ -27,10 +27,10 @@ inline const std::vector<FactoryPreset>& factoryPresets()
   static const std::vector<FactoryPreset> presets = {
     {"Init", 0, {}, {}},
     // --- hats ----------------------------------------------------------------
-    {"808 Closed", 6, {}, {}},
-    {"808 Open", 6, {{D, 0.55f}, {R, 0.25f}, {3, 0.62f}}, {}},
-    {"909 Closed", 7, {{D, 0.06f}}, {}},
-    {"909 Open", 7, {{D, 0.5f}, {R, 0.3f}, {4, 0.3f}}, {}},
+    {"808 Closed", k808Hat, {}, {}},
+    {"808 Open", k808Hat, {{0, 0.57f}}, {}},
+    {"909 Closed", k909Hat, {{0, 0.05f}}, {}},
+    {"909 Open", k909Hat, {{0, 0.5f}}, {}},
     {"606 Tick", 4, {{D, 0.035f}, {3, 0.45f}}, {}},
     {"707 Hat", 5, {}, {}},
     {"MI Hat Bright", 0, {{3, 0.82f}, {4, 0.12f}}, {}},
@@ -47,11 +47,11 @@ inline const std::vector<FactoryPreset>& factoryPresets()
     {"Noise Hat", 1, {}, {}},
     {"Lorenz Chaos", 3, {{1, 0.8f}, {2, 0.9f}}, {}},
     // velocity: soft hits are shorter and darker (MDM1 vel sliders)
-    {"Velocity Hat", 6, {{D, 0.22f}}, {{velParam(D), 0.6f}, {velParam(3), 0.35f}}},
-    // mod wheel opens the hat (decay and release)
-    {"Wheel Opens", 7, {{D, 0.05f}}, {{wheelParam(D), 0.55f}, {wheelParam(R), 0.45f}}},
+    {"Velocity Hat", k808Hat, {{0, 0.2f}}, {{velParam(0), 0.35f}, {velParam(1), 0.2f}}},
+    // mod wheel opens the hat
+    {"Wheel Opens", k909Hat, {{0, 0.045f}}, {{wheelParam(0), 0.5f}}},
     // filter envelope from above: a "tss" that closes
-    {"Filter Sweep Hat", 6, {{D, 0.3f}, {kSlotLpf, 2500.f}, {kSlotRes, 0.35f}, {kSlotFenv, 0.4f}, {kSlotFdec, 0.15f}},
+    {"Filter Sweep Hat", k808Hat, {{0, 0.4f}, {kSlotLpf, 2500.f}, {kSlotRes, 0.35f}, {kSlotFenv, 0.4f}, {kSlotFdec, 0.15f}},
      {}},
     // --- rides ---------------------------------------------------------------
     {"Acoustic Ride", 13, {}, {}},
@@ -87,15 +87,18 @@ inline const std::vector<FactoryPreset>& factoryPresets()
     {"Reverse Crash", 20, {{1, 1.6f}, {0, 2.5f}}, {}},
     {"Build-Up Riser", 24, {{0, 4.f}}, {}},
     // --- the Evolver distortion stage ---------------------------------------------
-    {"Dirty Hat", 7, {{D, 0.12f}}, {{distortion, 55.f}, {output, 6.2f}}},
+    {"Dirty Hat", k909Hat, {}, {{distortion, 55.f}, {output, 6.2f}}},
     {"Gated Crash", 22, {{0, 6.f}}, {{distortion, 80.f}, {output, 5.5f}}},
-    {"Spread Hats", 6, {{D, 0.1f}}, {{spread, 70.f}}},
+    {"Spread Hats", k808Hat, {{0, 0.09f}}, {{spread, 70.f}}},
     {"Istanbul Bow", kAdditiveRide, {}, {{voiceMode, 1.f}}},
     {"Istanbul Mallet Wash", kAdditiveRide, {{0, 0.22f}, {1, 0.7f}, {5, 9.f}}, {{voiceMode, 1.f}}},
     {"Istanbul Fold", kAdditiveRide, {{2, 1.65f}, {4, 7000.f}}, {{voiceMode, 1.f}}},
     {"Dust Hat", kDustHat, {}, {}},
     {"Eroded Open Hat", kDustHat, {{0, 0.18f}, {1, 0.26f}, {2, 0.95f}, {4, 0.92f},
                                   {5, 2700.f}, {6, 0.16f}, {7, 1.4f}, {8, 0.75f}}, {}},
+    // (at the end: the program numbers of the others do not move)
+    {"909 Hat", k909Hat, {}, {}}, // as measured
+    {"808 Half Open", k808Hat, {{0, 0.2f}}, {}},
   };
   return presets;
 }

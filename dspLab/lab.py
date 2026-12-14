@@ -16,7 +16,7 @@ RATES = [44100, 48000, 96000, 192000]
 WAIT = {"GranuSynth": "1500", "KryptSynth": "1500"}
 # instruments whose pads do not cover the notes of the patterns
 NOTE = {"KryptSynth": "36"}
-EFFECTS = {"CloudFX", "MasterFX", "UPS 5000 - TME 5310"}
+EFFECTS = {"CloudFX", "MasterFX", "UPS 5000 - TME 5310", "schlumbergerMasterFX"}
 eps = 1e-12
 
 

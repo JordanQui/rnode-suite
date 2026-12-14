@@ -161,11 +161,11 @@ constexpr int kSrcMax = 19;
   /* Digital trash */                                                   \
   X(distortion, "Distortion", 0, 99, 0, kNone)                          \
   X(outHack, "Output Hack", 0, 14, 0, kNone)                            \
-  /* not on the Evolver: Juno-style BBD chorus and a Haas delay */      \
+  /* not on the Evolver: Juno-style BBD chorus, stereo width (haasTime: \
+     the id of the Haas it replaces, saved sounds keep their width) */      \
   X(chorusMode, "Chorus", 0, 3, 0, kChorusMode)                         \
   X(chorusMix, "Chorus Mix", 0, 100, 100, kNone)                        \
-  X(haasTime, "Haas Delay", 0, 300, 0, kHaasTime)                       \
-  X(haasSide, "Haas Side", 0, 1, 1, kHaasSide)                          \
+  X(haasTime, "Wide", 0, 100, 0, kWide)                                 \
   /* Mod slots */                                                       \
   X(m1Src, "Mod1 Source", 0, kSrcMax, 0, kSrc)                               \
   X(m1Amt, "Mod1 Amount", -99, 99, 0, kNone)                            \
@@ -232,7 +232,7 @@ enum LabelSet
   kNone, kNote, kAnalogShape, kOffOn, kShapeSeq, kKeyMode, kPoles, kPan,
   kEnvShape, kDest, kSrc, kLfoFreq, kLfoShape, kDelayTime, kClockDiv, kTrigMode,
   kVoiceMode, kGlideMode, kTuning, kKey, kPanPos, kAnalogWave, kMacroModel, kMacroOut,
-  kMacroTrig, kChorusMode, kHaasTime, kHaasSide, kOversampling
+  kMacroTrig, kChorusMode, kWide, kOversampling
 };
 
 struct ParamDef
@@ -277,7 +277,7 @@ enum Dest : int
   // delay
   dDt1, dDt2, dDt3, dDtAll, dDa1, dDa2, dDa3, dDaAll, dDFb1, dDFb2,
   // effects
-  dChorusMix, dHaas,
+  dChorusMix, dWide,
   // clock (synced LFOs / delays)
   dClockMul,
   // morphing LFO shape (appended: keeps saved destinations valid)
@@ -324,7 +324,7 @@ inline float destScale(int d)
     case dM1Amt: case dM2Amt: case dM3Amt: case dM4Amt: return 99.f;
     case dO1Pan: case dO2Pan: case dO3Pan: case dO4Pan: return 50.f;
     case dFbFreq: return 48.f;
-    case dHaas: return 300.f;
+    case dWide: return 100.f;
     case dDt1: case dDt2: case dDt3: case dDtAll: return 150.f;
     case dL1f: case dL2f: case dL3f: case dL4f: case dLAllf: return 150.f;
     case dE1Amt: case dE2Amt: case dE3Amt: case dEAllAmt: return 99.f;

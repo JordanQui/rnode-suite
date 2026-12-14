@@ -37,7 +37,7 @@ void Engine::prepare(double sampleRate)
   // 2x -> 1x: 95 taps, ~90 dB stop band. 4x -> 2x: 23 taps.
   for (auto* d : {&decLongL, &decLongR}) d->design(47, 9.0);
   for (auto* d : {&decShortL, &decShortR}) d->design(11, 8.0);
-  haas.allocate(double(hostSr) * double(kMaxOversampling));
+  wide.allocate(double(hostSr) * double(kMaxOversampling));
   osIndex = -1;
   applyOversampling(pi(oversampling));
 }
@@ -56,7 +56,7 @@ void Engine::applyOversampling(int index)
   dist.setRate(sr);
   lineAmp.setRate(sr);
   lineAmp.reset();
-  haas.setRate(double(sr));
+  wide.setRate(double(sr));
   levelCoef = 1.0 - std::exp(-1.0 / (0.006 * sr));
   levelInit = false;
   panCoef = 1.0 - std::exp(-1.0 / (0.004 * sr));
@@ -204,10 +204,7 @@ void Engine::process(real* outL, real* outR, int n)
     level = levelTarget;
     levelInit = true;
   }
-  Haas::Settings hs;
-  hs.mix = std::clamp(double(p[haasMix]) / 100.0, 0.0, 1.0);
-  hs.delay = double(haasSeconds(p[haasDelay]));
-  hs.freq = double(haasHz(p[haasFreq]));
+  const double wideAmount = std::clamp(double(p[haasMix]) / 100.0, 0.0, 1.0);
   real peak = 0.0, distPeak = 0.0;
   int done = 0;
   while (done < n)
@@ -250,8 +247,8 @@ void Engine::process(real* outL, real* outR, int n)
       bufL[i] = dcL.process(v * panGL);
       bufR[i] = dcR.process(v * panGR);
     }
-    // the MDM1 channel strip: Haas (highs of the right side delayed)
-    haas.process(hs, bufL, bufR, need);
+    // WIDE: a delayed copy in the side, the dry sound in the centre
+    wide.process(wideAmount, bufL, bufR, need);
     for (int i = 0; i < need; ++i)
     {
       bufL[i] = outputStage(bufL[i]);

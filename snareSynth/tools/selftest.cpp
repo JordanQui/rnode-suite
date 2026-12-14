@@ -57,25 +57,6 @@ static Take render(float seconds, Setup setup, Events events)
   return t;
 }
 
-// lag of R behind L (samples) that best lines the two up, 0 .. maxLag
-template <class V>
-static int bestLag(const V& L, const V& R, int maxLag)
-{
-  int best = 0;
-  double bestC = -1e300;
-  for (int k = 0; k <= maxLag; ++k)
-  {
-    double c = 0.0;
-    for (size_t i = 0; i + size_t(k) < L.size(); ++i) c += double(L[i]) * double(R[i + size_t(k)]);
-    if (c > bestC)
-    {
-      bestC = c;
-      best = k;
-    }
-  }
-  return best;
-}
-
 int main()
 {
   juce::ScopedJuceInitialiser_GUI gui;
@@ -330,17 +311,18 @@ int main()
     for (size_t i = 0; i < ce.L.size(); ++i) dc += std::abs(double(ce.L[i]) - ce.R[i]);
     check(dl > 0.1 * dr && dc == 0.0 && sp.peak <= 1.f, "hit spread: hits move in the stereo field (centre = mono)");
 
-    // Haas (MDM1 strip): the right side lags by the delay above the crossover
-    const Take hz = render(0.2f,
-                           [](snr::Engine& e) {
-                             e.setParam(snr::haasMix, 100.f);
-                             e.setParam(snr::haasDelay, 100.f * std::log(10.f) / std::log(40.f)); // 10 ms
-                             e.setParam(snr::haasFreq, 0.f);                                     // 80 Hz
-                           },
-                           hitAt(0.f));
-    const int lag = bestLag(hz.L, hz.R, 960);
-    std::printf("      Haas 100 %%, 10 ms, 80 Hz: R lags by %.2f ms\n", double(lag) / 48.);
-    check(std::abs(lag - 480) <= 12 && hz.finite && hz.peak <= 1.f, "Haas: the right side is delayed");
+    // Wide: a delayed copy in the side
+    const Take wd = render(0.2f, [](snr::Engine& e) { e.setParam(snr::haasMix, 100.f); }, hitAt(0.f));
+    double wl = 0.0, wr = 0.0, ws = 0.0;
+    for (size_t i = 0; i < wd.L.size(); ++i)
+    {
+      wl += double(wd.L[i]) * wd.L[i];
+      wr += double(wd.R[i]) * wd.R[i];
+      ws += std::pow(double(wd.L[i]) - wd.R[i], 2.0);
+    }
+    std::printf("      Wide 100 %%: L/R balance %.2f dB\n", 10.0 * std::log10(wl / wr));
+    check(ws > 0.2 * wl && std::abs(10.0 * std::log10(wl / wr)) < 1.5 && wd.finite && wd.peak <= 1.f,
+          "Wide: opens the sides, keeps the balance");
 
     // mod wheel -> muffle shortens the drum
     const Take wh = render(0.8f, [](snr::Engine&) {}, [](snr::Engine& e, int pos) {

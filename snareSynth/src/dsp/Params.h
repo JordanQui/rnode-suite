@@ -66,11 +66,9 @@ namespace snr
   /* not MDM1: the analog character of evoPlugin (VCO jitter, OTA VCA, A/D \
      front end, output stage). Always 100, not a host parameter */  \
   X(analog, "Analog Character", 0, 100, 100, 0.1f, kAnalog)                    \
-  /* the Haas of the MDM1 strip (appended: older indices do not move);  \
-     defaults 15 ms / 700 Hz like kickSynth had */                        \
-  X(haasMix, "Haas", 0, 100, 0, 0.1f, kPercent)                                \
-  X(haasDelay, "Haas Delay", 0, 100, 73.41f, 0.01f, kHaasDelay)                \
-  X(haasFreq, "Haas Freq", 0, 100, 47.1f, 0.01f, kHaasFreq)
+  /* stereo width (haasMix: the id of the Haas it replaces, so that      \
+     sounds and automation saved with it keep their width) */             \
+  X(haasMix, "Wide", 0, 100, 0, 0.1f, kPercent)
 
 enum ParamId : int
 {
@@ -83,8 +81,7 @@ enum ParamId : int
 enum Format
 {
   kFader, kTune, kDecay, kWireDecay, kBend, kBendTime, kStick, kModel, kWireModel, kDist, kResoHead, kPercent,
-  kBipolar, kWheelDest, kTouchTime, kFlam, kEnvMode, kRelease, kSemisInt, kOversampling, kAnalog,
-  kHaasDelay, kHaasFreq
+  kBipolar, kWheelDest, kTouchTime, kFlam, kEnvMode, kRelease, kSemisInt, kOversampling, kAnalog
 };
 
 enum HeadModel { kHead808 = 0, kHead909, kHeadMi, kHeadModal, kHeadFm, kHeadRing, kNumHeadModels };

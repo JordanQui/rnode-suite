@@ -60,6 +60,7 @@ void Voice::compute(const SharedParams& sp)
   hp.amp = amp;
   hp.velocity = velocity;
   hp.gate = gate;
+  hp.choked = choked && !gate;
   hp.touch = pressure;
   hp.touchDepth = sp.touchDepth;
   hp.touchTime = sp.touchTime;
@@ -79,7 +80,7 @@ void Voice::start(const SharedParams& sp, int n, double vel, double a, double pa
   amp = a;
   pressure = pr;
   gate = true;
-  released = false;
+  released = choked = false;
   minGate = 0.002 * core.r.sr;
   frozen = false;
   on = true;
@@ -129,7 +130,7 @@ bool Voice::restrike(const SharedParams& sp, int n, double vel, double a, double
   amp = a;
   pressure = pr;
   gate = true;
-  released = false;
+  released = choked = false;
   frozen = false;
   cur = &sp;
   compute(sp);

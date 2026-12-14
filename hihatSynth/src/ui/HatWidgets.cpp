@@ -84,7 +84,7 @@ void EngineSelector::paint(Graphics& g)
   g.setFont(monoFont(10.f));
   const String pitch = e.pitchUnit == hht::kPitchMidi ? "MIDI " + String(e.pitchRef, 0)
                                                       : String(e.pitchRef, 0) + " Hz";
-  g.drawText("MDM1 \\" + String(e.synth), r.removeFromTop(14.f), Justification::centredLeft);
+  g.drawText(*e.synth == 0 ? String("Rnode model") : "MDM1 \\" + String(e.synth), r.removeFromTop(14.f), Justification::centredLeft);
   g.drawText("pitch " + pitch + " at C4 (MIDI 60)", r.removeFromTop(14.f), Justification::centredLeft);
 }
 

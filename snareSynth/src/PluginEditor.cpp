@@ -528,24 +528,17 @@ void SnareEditor::buildPanel()
       os->setBounds(b.reduced(4, 18));
     };
   }
-  // the MDM1 mixer channel strip: the real Haas (as in kickSynth)
-  auto* hs = section(P, "STRIP  -  HAAS");
+  auto* wide = section(P, "STEREO");
   {
-    auto* hxMix = knob(*hs, haasMix, "Haas");
-    auto* hxDelay = knob(*hs, haasDelay, "Delay");
-    auto* hxFreq = knob(*hs, haasFreq, "X-Freq");
-    tip(hxMix, "Real Haas effect: above the crossover the right side is delayed (equal power with the dry sound). "
-            "0 = off");
-    tip(hxDelay, "Haas delay of the right side");
-    tip(hxFreq, "Haas crossover: the lows below stay in place");
-    hs->layout = [hxMix, hxDelay, hxFreq](Section& s) {
+    auto* wd = knob(*wide, haasMix, "Wide");
+    tip(wd, "Wide: a short delayed copy of the sound goes in the side only. The sound itself stays in the "
+            "centre, nothing changes in mono. 0 = off");
+    wide->layout = [wd](Section& s) {
       auto r = s.inner();
-      const int h = r.getHeight() / 2;
-      across(r.removeFromTop(h).withSizeKeepingCentre(r.getWidth() / 2, h), {hxMix});
-      across(r, {hxDelay, hxFreq});
+      wd->setBounds(r.withSizeKeepingCentre(r.getWidth(), r.getHeight() / 2));
     };
   }
-  row(kRow2Y, kRow2H, {{pg, 2.9f}, {eg, 2.2f}, {pf, 4.6f}, {in, 2.6f}, {hs, 1.6f}});
+  row(kRow2Y, kRow2H, {{pg, 2.9f}, {eg, 2.2f}, {pf, 4.6f}, {in, 2.6f}, {wide, 1.1f}});
 
   for (auto& c : owned)
     if (auto* s = dynamic_cast<Section*>(c.get())) s->resized();

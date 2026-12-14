@@ -55,6 +55,9 @@ public:
   // the gate stays open for at least 2 ms: a trigger pad sends note on and note
   // off at the same instant, and such a hit made no sound at all
   void release() { released = true; }
+  // a new hit takes over: one-shot engines, which ignore the key, stop too
+  void choke() { released = choked = true; }
+  bool ringing() const { return on && (gated() || (isOneShot(eng) && !choked)); }
   void stop() { on = false; }
   void setPressure(double p) { pressure = p; }
 
@@ -97,7 +100,7 @@ private:
   double acGain = 1., acAmount = 0.;
   long long started = 0;
   double lifeLeft = 0.0, holdLeft = 0.0, minGate = 0.0;
-  bool released = false;
+  bool released = false, choked = false;
   double fade = 1., fadeStep = 0.;
   bool fading = false;
   Resampler48 up; // MDM1: 48 kHz engine -> oversampled back end

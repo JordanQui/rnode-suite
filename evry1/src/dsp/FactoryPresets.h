@@ -63,8 +63,7 @@ inline const std::vector<FactoryPreset>& factoryPresets()
                        {highGain, -3}, {lowGain, 2}, {pressCurve, 0.4}}));
     // Sextant (1973): the ARP 2600, cosmic and moving
     l.push_back(sound("herb_sextant_arp2600", "roli_oregon_moog",
-                      {{release, 2.2}, {spread, 70}, {chorusMix, 35}, {chorusDepth, 50}, {haasMix, 40},
-                       {haasDelay, 18}, {slideCurve, 0.2}}));
+                      {{release, 2.2}, {spread, 70}, {chorusMix, 35}, {chorusDepth, 50}, {haasMix, 40}, {slideCurve, 0.2}}));
     // Sextant / Hornets: the ring modulator
     l.push_back(sound("herb_sextant_ringmod", "roli_sh4d_ring",
                       {{ctrl1, 0.6}, {release, 1.2}, {spread, 60}, {haasMix, 30}, {distortion, 6}}));

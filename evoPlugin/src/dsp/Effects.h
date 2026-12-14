@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../../../common/dsp/Halfband.h"
+#include "../../../common/dsp/Wide.h"
 
 #include <cmath>
 #include <cstdint>
@@ -124,56 +125,6 @@ struct JunoChorus
         hp[c] += hpCoef * (y - hp[c]);
         y -= hp[c];
         *io[c] = x + float(y) * mixSm;
-      }
-      if (++w >= size) w = 0;
-    }
-  }
-};
-
-// ---------------------------------------------------------------------------
-// Haas delay: one channel delayed by 0..30 ms (precedence effect widening).
-struct HaasDelay
-{
-  std::vector<float> buf[2];
-  int size = 0, w = 0;
-  float sr = 48000.f, cur = 0.f, smooth = 0.f;
-
-  void prepare(float sampleRate)
-  {
-    sr = sampleRate;
-    size = int(sr * 0.04f) + 8; // 30 ms + modulation headroom
-    for (auto& b : buf) b.assign(size_t(size), 0.f);
-    smooth = 1.f - std::exp(-1.f / (0.05f * sr));
-    reset();
-  }
-
-  void reset()
-  {
-    for (auto& b : buf) std::fill(b.begin(), b.end(), 0.f);
-    w = 0;
-    cur = 0.f;
-  }
-
-  // ms: delay time, side: 0 delays the left channel, 1 the right one
-  void process(float* l, float* r, int n, float ms, int side)
-  {
-    const float target = clampf(ms, 0.f, 35.f) * 0.001f * sr;
-    float* ch[2] = {l, r};
-    const int s = side ? 1 : 0;
-    for (int i = 0; i < n; ++i)
-    {
-      cur += smooth * (target - cur);
-      buf[0][size_t(w)] = l[i];
-      buf[1][size_t(w)] = r[i];
-      if (cur > 1e-3f)
-      {
-        float rp = float(w) - cur;
-        if (rp < 0.f) rp += float(size);
-        const int i0 = int(rp);
-        const int i1 = i0 + 1 >= size ? 0 : i0 + 1;
-        const float f = rp - float(i0);
-        const auto& b = buf[s];
-        ch[s][i] = b[size_t(i0)] + f * (b[size_t(i1)] - b[size_t(i0)]);
       }
       if (++w >= size) w = 0;
     }

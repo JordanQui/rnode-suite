@@ -442,22 +442,17 @@ void HihatEditor::buildPanel()
       g->setBounds(r);
     };
   }
-  // the MDM1 mixer channel strip: spread and the real Haas (as in kickSynth)
-  auto* st = section(P, "SPREAD  /  HAAS");
+  auto* st = section(P, "STEREO");
   {
     auto* sp = knob(*st, spread, "Spread");
-    auto* hm = knob(*st, haasMix, "Haas");
-    auto* hd = knob(*st, haasDelay, "Delay");
-    auto* hf = knob(*st, haasFreq, "X-Freq");
+    auto* wd = knob(*st, haasMix, "Wide");
     sp->setTooltip("Spread (MDM1 strip): every hit lands at a random place in the stereo field");
-    hm->setTooltip("Real Haas effect: above the crossover the right side is delayed (equal power with the dry sound). "
-                   "0 = off");
-    hd->setTooltip("Haas delay of the right side");
-    hf->setTooltip("Haas crossover: the lows below stay in place");
-    st->layout = [sp, hm, hd, hf](Section& s) {
+    wd->setTooltip("Wide: a short delayed copy of the sound goes in the side only. The sound itself stays in the "
+                   "centre, nothing changes in mono. 0 = off");
+    st->layout = [sp, wd](Section& s) {
       auto r = s.inner();
-      across(r.removeFromTop(r.getHeight() / 2), {sp, hm});
-      across(r, {hd, hf});
+      across(r.removeFromTop(r.getHeight() / 2), {sp});
+      across(r, {wd});
     };
   }
   auto* tn = section(P, "TUNING  /  ENGINE");

@@ -6,6 +6,8 @@
 // its envelope kind (for the editor).
 //
 // Differences with the MDM1 catalogue:
+//  - 909 HH and 808 HH are not the MDM1's: additive models measured on the
+//    machines (AdditiveHats.cpp),
 //  - the pitch is always played by the keyboard + TUNE (the three engines
 //    whose fundamental was a slider, Noise HH / 606 HH / GND, get a pitch
 //    reference instead),
@@ -64,6 +66,9 @@ struct EngineSpec
   double susValue = 0.;
 };
 
+// one-shot additive hats (AdditiveHats.cpp)
+constexpr int k808Hat = 6, k909Hat = 7;
+inline bool isOneShot(int engine) { return engine == k808Hat || engine == k909Hat; }
 constexpr int kAdditiveRide = 29;
 constexpr int kDustHat = kAdditiveRide + 1;
 constexpr int kNumEngines = kDustHat + 1;

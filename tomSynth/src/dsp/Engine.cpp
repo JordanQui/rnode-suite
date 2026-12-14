@@ -250,9 +250,7 @@ void Engine::process(Real* outL, Real* outR, int n)
     st.eq.gain[b] = p[size_t(gn[b])];
     st.eq.q[b] = p[size_t(qq[b])];
   }
-  st.haasMix = p[haasMix] / 100.;
-  st.haasDelay = p[haasDelay] / 1000.;
-  st.haasFreq = p[haasFreq];
+  st.wide = p[haasMix] / 100.;
   st.pan = p[pan] / 100.;
   const Real levelTarget = [this] {
     const Real o = p[output] / 10.;

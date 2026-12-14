@@ -38,7 +38,7 @@ if(SCHLUMBERGER_PLUGIN)
   juce_add_plugin(SchlumbergerInsert VERSION 0.1.0
     COMPANY_NAME RNODE BUNDLE_ID audio.rnode.schlumbergerstrip
     PLUGIN_MANUFACTURER_CODE Rnod PLUGIN_CODE Sc51
-    FORMATS ${strip_formats} PRODUCT_NAME "UPS 5000 - TME 5310"
+    FORMATS ${strip_formats} PRODUCT_NAME "schlumbergerMasterFX"
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx)
   target_sources(SchlumbergerInsert PRIVATE src/PluginProcessor.cpp)

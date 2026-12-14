@@ -102,7 +102,7 @@ void jitter(double (&j)[N], VoiceCore& c)
   for (auto& v : j) v = 1. + c.rng.bi() * 0.003 * c.analog;
 }
 
-// --- 0 / 6: MI HiHat, 808 HH -------------------------------------------------
+// --- 0: MI HiHat -------------------------------------------------------------
 // 6 squares at the 808 / Plaits ratios, noise, bandpass 150 Hz .. 8 kHz, highpass
 template <int Curve>
 struct SquareHat
@@ -327,38 +327,6 @@ struct Hat707
     const double n = nhp.process(c.white()) * p.s[5];
     const double s = bp.process(hp.process(osc + n));
     return c.hatFilter(s * env * p.amp * 5., p);
-  }
-};
-
-// --- 7: 909 HH -------------------------------------------------------------------------
-struct Hat909
-{
-  PulseBank<6> bank;
-  ScHpf nhp, hp;
-  ScBpf bp;
-  void prepare(const Rate&) {}
-  EnvSpec env(const HitParams& p) const { return EnvSpec::adsr(p.s[0], p.s[1], p.s[2], p.s[3], 1., -7.); }
-  double life(const HitParams& p) const { return 2. + p.s[0] + p.s[1] + p.s[3]; }
-  void strike(VoiceCore&, const HitParams&)
-  {
-    bank.reset();
-    nhp.clear();
-    hp.clear();
-    bp.clear();
-  }
-  void block(VoiceCore& c, const HitParams& p)
-  {
-    nhp.set(p.hz * 2., c.r);
-    hp.set(p.hz * 1.2, c.r);
-    bp.set(linexp(p.s[4], p.hz, p.hz * 6.), 0.8, c.r);
-  }
-  double tick(VoiceCore& c, const HitParams& p)
-  {
-    const double env = c.vca(p);
-    const double osc = bank.sum(p.hz, k909, c) * (1. / 6.);
-    const double n = nhp.process(c.white()) * p.s[5];
-    const double s = bp.process(hp.process(osc + n));
-    return c.hatFilter(s * env * p.amp * 6., p);
   }
 };
 
@@ -1587,8 +1555,8 @@ std::unique_ptr<ModelBase> makeModel(int e)
     case 3: return std::make_unique<Model<LorenzHat>>();
     case 4: return std::make_unique<Model<Hat606>>();
     case 5: return std::make_unique<Model<Hat707>>();
-    case 6: return std::make_unique<Model<SquareHat<-7>>>();
-    case 7: return std::make_unique<Model<Hat909>>();
+    case k808Hat: return makeAdditiveHat(true);
+    case k909Hat: return makeAdditiveHat(false);
     case 8: return std::make_unique<Model<PhysHat>>();
     case 9: return std::make_unique<Model<Sh4dHat>>();
     case 10: return std::make_unique<Model<EfmHat>>();

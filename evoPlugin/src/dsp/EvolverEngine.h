@@ -156,7 +156,7 @@ private:
 
   // effects (host rate)
   JunoChorus chorus;
-  HaasDelay haas;
+  rnode::Wide<float> wide;
   int scopeDecim = 0;
 };
 

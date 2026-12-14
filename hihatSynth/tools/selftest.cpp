@@ -61,25 +61,6 @@ static float onsetRms(const std::vector<float>& x)
   return float(10.0 * std::log10(s / double(std::max<size_t>(n, 1)) + 1e-20));
 }
 
-// lag of R behind L (samples) that best lines the two up, 0 .. maxLag
-template <class V>
-static int bestLag(const V& L, const V& R, int maxLag)
-{
-  int best = 0;
-  double bestC = -1e300;
-  for (int k = 0; k <= maxLag; ++k)
-  {
-    double c = 0.0;
-    for (size_t i = 0; i + size_t(k) < L.size(); ++i) c += double(L[i]) * double(R[i + size_t(k)]);
-    if (c > bestC)
-    {
-      bestC = c;
-      best = k;
-    }
-  }
-  return best;
-}
-
 int main()
 {
   juce::ScopedJuceInitialiser_GUI gui;
@@ -253,8 +234,8 @@ int main()
     // velocity depth on the decay: soft hits shorter
     auto lenAt = [](float vel, float velDepth, float wheel, float wheelDepth) {
       hht::Engine e;
-      e.loadEngineDefaults(6); // 808 HH
-      e.setParam(hht::slotParam(1), hht::engineSpec(6).slots[1].pos(0.4));
+      e.loadEngineDefaults(0); // MI HiHat
+      e.setParam(hht::slotParam(1), hht::engineSpec(0).slots[1].pos(0.4));
       e.setParam(hht::velParam(1), velDepth);
       e.setParam(hht::wheelParam(1), wheelDepth);
       e.setParam(hht::analog, 0.f);
@@ -271,7 +252,7 @@ int main()
     // aftertouch: depth +1, the pressure holds a hat (no sustain slot)
     auto atLen = [](float pressure) {
       hht::Engine e;
-      e.loadEngineDefaults(6);
+      e.loadEngineDefaults(0);
       e.setParam(hht::atDepth, 100.f);
       e.channelPressure(pressure);
       return length40(renderEngine(e, 48000, {{0, 1.f}}, 36000));
@@ -280,15 +261,13 @@ int main()
     std::printf("      aftertouch +100 %%: pressed %.3f s, no pressure %.3f s\n", double(held), double(free));
     check(held > 0.6f && free < 0.3f, "aftertouch VCA: the pressure holds the hit while the key is down");
 
-    // Haas (MDM1 strip): off = a centred hit stays mono; on, the right side
-    // lags by the delay above the crossover
-    auto haasTake = [](float mix, std::vector<double>& L, std::vector<double>& R) {
+    // Wide: off = a centred hit stays mono; on, the sound is the same in mono
+    auto wideTake = [](float mix, std::vector<double>& L, std::vector<double>& R) {
       hht::Engine e;
-      e.loadEngineDefaults(6); // 808 HH
+      e.loadEngineDefaults(hht::k909Hat); // every hit the same
       e.setParam(hht::analog, 0.f);
+      e.setParam(hht::output, 4.f); // under the knee of the output stage
       e.setParam(hht::haasMix, mix);
-      e.setParam(hht::haasDelay, 0.01f);
-      e.setParam(hht::haasFreq, 80.f);
       e.prepare(48000.0);
       L.assign(9600, 0.);
       R.assign(9600, 0.);
@@ -296,18 +275,93 @@ int main()
       for (int pos = 0; pos < 9600; pos += 32) e.process(L.data() + pos, R.data() + pos, 32);
     };
     std::vector<double> L0, R0, L1, R1;
-    haasTake(0.f, L0, R0);
-    haasTake(100.f, L1, R1);
+    wideTake(0.f, L0, R0);
+    wideTake(60.f, L1, R1);
     // (the hat's own pan law leaves one ulp between the sides at the centre)
-    double d0 = 0., s0 = 0.;
+    double d0 = 0., s0 = 0., s1 = 0.;
     for (size_t i = 0; i < L0.size(); ++i)
     {
       d0 += std::abs(L0[i] - R0[i]);
       s0 += std::abs(L0[i]);
     }
-    const int lag = bestLag(L1, R1, 960);
-    std::printf("      Haas 100 %%, 10 ms, 80 Hz: R lags by %.2f ms\n", double(lag) / 48.);
-    check(d0 <= 1e-12 * s0 && s0 > 0. && std::abs(lag - 480) <= 12, "Haas: off = centred hit mono, on = right side delayed");
+    double mono = 0., side = 0.;
+    for (size_t i = 0; i < L0.size(); ++i)
+    {
+      mono += std::pow(L1[i] + R1[i] - L0[i] - R0[i], 2.);
+      side += std::pow(L1[i] - R1[i], 2.);
+      s1 += std::pow(L0[i] + R0[i], 2.);
+    }
+    std::printf("      Wide 60 %%: side %.1f dB under the mid, change in mono %.1f dB\n", 10. * std::log10(side / s1),
+                10. * std::log10(mono / s1 + 1e-30));
+    check(d0 <= 1e-12 * s0 && s0 > 0. && side > 0.1 * s1 && mono < 1e-6 * s1,
+          "Wide: off = centred hit mono, on = wide, and the same sound in mono");
+  }
+
+  // 5b. 808 HH / 909 HH: additive models, one-shot
+  for (int eng : {hht::k808Hat, hht::k909Hat})
+  {
+    const char* name = hht::engineSpec(eng).name;
+    auto take = [eng](float decay, int hold, float pressure = 0.f, std::vector<std::pair<int, float>> hits = {{0, 1.f}}, float vary = 0.f) {
+      hht::Engine e;
+      e.loadEngineDefaults(eng);
+      e.setParam(hht::analog, 0.f);
+      if (decay > 0.f) e.setParam(hht::slotParam(0), hht::slotSpec(eng, 0)->pos(decay));
+      e.setParam(hht::slotParam(4), vary);
+      if (pressure > 0.f)
+      {
+        e.setParam(hht::atDepth, 100.f);
+        e.channelPressure(pressure);
+      }
+      return renderEngine(e, 96000, hits, hold);
+    };
+    const auto tap = take(-1.f, 0), key = take(-1.f, 24000);
+    double diff = 0., sum = 0.;
+    for (size_t i = 0; i < tap.size(); ++i)
+    {
+      diff += std::abs(double(tap[i]) - double(key[i]));
+      sum += std::abs(double(tap[i]));
+    }
+    check(sum > 0. && diff < 1e-6 * sum, (juce::String(name) + ": a zero length note plays the whole hat").toRawUTF8());
+    const float closed = length40(take(0.05f, 0)), half = length40(take(0.2f, 0)), open = length40(take(0.57f, 0));
+    std::printf("      Decay 50 / 200 / 570 ms: %.3f / %.3f / %.3f s to -40 dB\n", double(closed), double(half), double(open));
+    check(closed < 0.12f && half > 1.8f * closed && open > 1.8f * half, (juce::String(name) + ": Decay goes from closed to open").toRawUTF8());
+    check(length40(take(0.05f, 0, 1.f)) > 1.5f, (juce::String(name) + ": AT Depth +100 %, the pressure keeps the hat open").toRawUTF8());
+    const auto roll = take(3.f, 0, 0.f, {{0, 1.f}, {12000, 0.02f}});
+    double before = 0., after = 0.;
+    for (size_t i = 0; i < 2400; ++i)
+    {
+      before += double(roll[9000 + i]) * double(roll[9000 + i]);
+      after += double(roll[12600 + i]) * double(roll[12600 + i]);
+    }
+    check(after < 0.01 * before, (juce::String(name) + ": a new hit chokes an open hat whose key is up").toRawUTF8());
+    auto twoHits = [&](float vary) {
+      const auto x = take(0.05f, 0, 0.f, {{0, 1.f}, {48000, 1.f}}, vary);
+      double d = 0., r = 0.;
+      for (size_t i = 0; i < 4800; ++i)
+      {
+        d += std::pow(double(x[i]) - double(x[i + 48000]), 2.);
+        r += std::pow(double(x[i]), 2.);
+      }
+      return d / r;
+    };
+    if (eng == hht::k909Hat) check(twoHits(0.f) < 1e-6 && twoHits(0.5f) > 0.1, "909 HH: hits repeat like the ROM, Vary makes them differ");
+    else
+    {
+      // free oscillators: never the same wave, always the same level
+      std::vector<std::pair<int, float>> hits;
+      for (int h = 0; h < 12; ++h) hits.push_back({h * 8000, 1.f});
+      const auto x = take(0.05f, 0, 0.f, hits);
+      double lo = 1e9, hi = 0.;
+      for (size_t h = 0; h < 12; ++h)
+      {
+        double r = 0.;
+        for (size_t i = 0; i < 2400; ++i) r += std::pow(double(x[h * 8000 + i]), 2.);
+        lo = std::min(lo, r);
+        hi = std::max(hi, r);
+      }
+      std::printf("      12 hits: level within %.1f dB\n", 10. * std::log10(hi / lo));
+      check(twoHits(0.f) > 0.1 && hi < 2. * lo, "808 HH: every hit catches the oscillators elsewhere, at the same level");
+    }
   }
 
   // 6. user presets: save, program change (bank select), replace, delete
@@ -389,7 +443,7 @@ int main()
     {
       int engine;
       float rmsDb;
-    } refs[] = {{0, -18.9f}, {2, -19.5f}, {6, -19.4f}, {7, -18.4f}, {13, -8.2f}, {19, -24.1f}, {25, -12.9f}, {17, -8.9f}};
+    } refs[] = {{0, -18.9f}, {2, -19.5f}, {13, -8.2f}, {19, -24.1f}, {25, -12.9f}, {17, -8.9f}};
     bool ok = true;
     for (auto r : refs)
     {

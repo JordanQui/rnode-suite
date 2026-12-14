@@ -447,27 +447,24 @@ void EvryEditor::buildPanel()
   row(kRow1Y, kRow1H, {{sy, 4.2f}, {ex, 4.6f}, {out, 2.6f}});
 
   // --- row 2: the mpeStrip ------------------------------------------------------
-  auto* st = section(P, "STRIP  -  CHORUS / HAAS / PAN");
+  auto* st = section(P, "STRIP  -  CHORUS / WIDE / PAN");
   {
     auto* cm = knob(*st, chorusMix, "Chorus");
     auto* cd = knob(*st, chorusDepth, "Depth");
     auto* cf = knob(*st, chorusFb, "Fdbk");
-    auto* hm = knob(*st, haasMix, "Haas");
-    auto* hd = knob(*st, haasDelay, "Delay");
-    auto* hf = knob(*st, haasFreq, "X-Freq");
+    auto* wd = knob(*st, haasMix, "Wide");
     auto* pn = knob(*st, evry::pan, "Pan");
     cm->setTooltip("Chorus of the mpeStrip: two delays (0.23 / 0.27 Hz), equal power with the dry sound");
     cd->setTooltip("Chorus depth (the studio: 1 %)");
     cf->setTooltip("Chorus feedback into the delays");
-    hm->setTooltip("Haas: above the crossover the right side is delayed (equal power with the dry sound)");
-    hd->setTooltip("Haas delay");
-    hf->setTooltip("Haas crossover: the lows below stay in place");
+    wd->setTooltip("Wide: a short delayed copy of the sound goes in the side only. The sound itself stays in the "
+                   "centre, nothing changes in mono. 0 = off");
     pn->setTooltip("Moves the stereo field (the spread of the notes is kept)");
     st->layout = [=](Section& s) {
       auto r = s.inner();
       const int h = r.getHeight() / 2;
-      across(r.removeFromTop(h), {cm, cd, cf, pn});
-      across(r, {hm, hd, hf, nullptr});
+      across(r.removeFromTop(h), {cm, cd, cf});
+      across(r.withSizeKeepingCentre(r.getWidth() * 2 / 3, r.getHeight()), {wd, pn});
     };
   }
 

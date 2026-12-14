@@ -9,7 +9,7 @@
 #include <array>
 #include <atomic>
 
-#include "Haas.h"
+#include "../../../common/dsp/Wide.h"
 #include "LineAmp.h"
 #include "MLDSPFilters.h"
 #include "Oversampling.h"
@@ -114,7 +114,7 @@ private:
   bool levelInit = false;
   ml::DCBlocker<double> dcL, dcR;
   LineAmp lineAmp; // line output amplifier of the track (analog character)
-  Haas haas;       // the Haas of the MDM1 channel strip
+  rnode::Wide<double> wide; // stereo width, after the line amplifier
   ml::DCBlocker<double>::Coeffs dcCoeffs{0.999};
   int scopeDecim = 0;
 };

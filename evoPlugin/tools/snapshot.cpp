@@ -18,7 +18,7 @@ int main(int argc, char** argv)
   set("m2Src", evo::sEnv3); set("m2Amt", -40); set("m2Dest", evo::dFM43);
   set("velDest", evo::dVca); set("velAmt", 30);
   set("tuning", evo::kTunJust7); set("tuningRoot", 2);
-  set("o4Model", 13); set("o4Level", 60); set("o1Wave", 1); set("chorusMode", 1); set("haasTime", 120);
+  set("o4Model", 13); set("o4Level", 60); set("o1Wave", 1); set("chorusMode", 1); set("haasTime", 60);
   set("l2Shape", 5); set("l2Morph", 20); set("l2Sym", 25); set("l2Amt", 40);
   set("l3Shape", 5); set("l3Morph", 85); set("l3Sym", 30); set("l3Dest", evo::dL2Morph); set("l3Amt", 50);
   proc.rebuildTuning();

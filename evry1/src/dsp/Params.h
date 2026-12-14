@@ -6,7 +6,7 @@
 //  - PLAY: Auto / MPE / standard keyboard, bend ranges, spread (random position of
 //    each note, ~mpeNotePanSpread), pressure / slide curves, velocity as the
 //    starting pressure, voices, tune;
-//  - the mpeStrip of the studio: 4-band EQ, chorus, Haas, pan;
+//  - the mpeStrip of the studio: 4-band EQ, chorus, Wide, pan;
 //  - the back end of our synths: Evolver distortion + gate, analog
 //    character, output level, microtuning.
 // JUCE-independent so the offline renderer can use it.
@@ -52,9 +52,7 @@ namespace evry
   X(chorusMix, "Chorus", 0, 100, 0, 0.1, kPercent, false)                                      \
   X(chorusDepth, "Chorus Depth", 0, 100, 1, 0.1, kPercent, false)                              \
   X(chorusFb, "Chorus Fdbk", 0, 120, 20, 0.1, kPercent, false)                                 \
-  X(haasMix, "Haas", 0, 100, 0, 0.1, kPercent, false)                                          \
-  X(haasDelay, "Haas Delay", 1, 30, 15, 0.01, kMs, true)                                       \
-  X(haasFreq, "Haas Freq", 200, 4000, 700, 1, kHz, true)                                       \
+  X(haasMix, "Wide", 0, 100, 0, 0.1, kPercent, false)                                          \
   X(pan, "Pan", -100, 100, 0, 0.1, kPan, false)                                                \
   /* --- back end ---------------------------------------------------------- */               \
   X(distortion, "Distortion", 0, 99, 0, 1, kDist, false)                                       \

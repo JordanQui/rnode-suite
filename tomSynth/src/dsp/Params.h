@@ -7,7 +7,7 @@
 //  - per slot, the two bipolar depths of the MDM1: velocity and mod wheel
 //    (+-1 = one full travel of the fader up / down),
 //  - aftertouch > VCA (depth + hit time), the strip of the MDM1 mixer
-//    channel (spread, pan, Haas, 4-band EQ),
+//    channel (spread, pan, Wide, 4-band EQ),
 //  - the back end of our synths: the Evolver distortion + gate, level,
 //    microtuning, oversampling.
 // JUCE-independent so the offline renderer can use it.
@@ -70,9 +70,7 @@ constexpr int kNumSlots = 10;
   /* --- the MDM1 mixer channel strip ------------------------------------ */                \
   X(spread, "Spread", 0, 100, 0, 0.1, kPercent, false)                                        \
   X(pan, "Pan", -100, 100, 0, 0.1, kPan, false)                                               \
-  X(haasMix, "Haas", 0, 100, 0, 0.1, kPercent, false)                                         \
-  X(haasDelay, "Haas Delay", 1, 40, 15, 0.01, kMs, true)                                      \
-  X(haasFreq, "Haas Freq", 80, 8000, 700, 1, kHz, true)                                        \
+  X(haasMix, "Wide", 0, 100, 0, 0.1, kPercent, false)                                         \
   X(lowFreq, "Low Freq", 40, 250, 120, 0.1, kHz, true)                                        \
   X(lowGain, "Low Gain", -60, 20, 0, 0.1, kDb, false)                                         \
   X(lowQ, "Low Q", 0.2, 5, 1, 0.001, kQ, true)                                               \

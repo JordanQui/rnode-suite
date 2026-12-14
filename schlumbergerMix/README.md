@@ -6,7 +6,7 @@ Le moteur a été comparé aux équations du circuit et à ngspice. La réponse 
 
 ## Utilisation
 
-Dans un hôte compatible, charger **RNODE / UPS 5000 - TME 5310** en insert sur la sortie mono ou stéréo de l’instrument. Les trois bandes offrent neuf crans de −12 à +12 dB. « EQ hors » commute le correcteur S8 et conserve l’entrée, les filtres IC2 et le fader. « Bypass » restitue le signal sec avec compensation de latence. Double-cliquer sur le gain ou le fader rappelle 0 dB.
+Dans un hôte compatible, charger **RNODE / schlumbergerMasterFX** en insert sur la sortie mono ou stéréo de l’instrument. Les trois bandes offrent neuf crans de −12 à +12 dB. « EQ hors » commute le correcteur S8 et conserve l’entrée, les filtres IC2 et le fader. « Bypass » restitue le signal sec avec compensation de latence. Double-cliquer sur le gain ou le fader rappelle 0 dB.
 
 ## Intégration dans le mixeur
 

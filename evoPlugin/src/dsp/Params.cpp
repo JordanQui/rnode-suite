@@ -33,7 +33,7 @@ static const char* const kDestNames[] = {
   "Mod 1 Amount", "Mod 2 Amount", "Mod 3 Amount", "Mod 4 Amount",
   "Delay Time 1", "Delay Time 2", "Delay Time 3", "Delay Time All",
   "Delay Amt 1", "Delay Amt 2", "Delay Amt 3", "Delay Amt All", "Delay FB 1", "Delay FB 2",
-  "Chorus Mix", "Haas Delay",
+  "Chorus Mix", "Wide",
   "Clock Mul",
   "LFO1 Morph", "LFO2 Morph", "LFO3 Morph", "LFO4 Morph", "All LFOs Morph",
   "LFO1 Sym", "LFO2 Sym", "LFO3 Sym", "LFO4 Sym", "All LFOs Sym"};
@@ -147,14 +147,7 @@ std::string valueToText(const ParamDef& d, int v)
       static const char* k[] = {"Off", "I", "II", "I+II"};
       return k[std::clamp(v, 0, 3)];
     }
-    case kHaasTime:
-    {
-      if (v <= 0) return "Off";
-      char b[16];
-      std::snprintf(b, sizeof(b), "%.1fms", double(v) * 0.1);
-      return b;
-    }
-    case kHaasSide: return v ? "Delay R" : "Delay L";
+    case kWide: return v <= 0 ? std::string("Off") : std::to_string(v) + "%";
     case kOversampling:
     {
       static const char* k[] = {"1x", "2x", "4x", "8x"};
