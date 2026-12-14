@@ -208,33 +208,27 @@ RangedAudioParameter* UiContext::param(int id) const { return apvts.getParameter
 
 float UiContext::get(int id) const
 {
-  const auto& d = clp::paramDefs()[size_t(id)];
-  if (auto* p = param(id))
-  {
-    const float v = p->convertFrom0to1(p->getValue());
-    return d.isChoice() ? d.min + v : v;
-  }
-  return d.def;
+  if (auto* p = param(id)) return p->convertFrom0to1(p->getValue());
+  return clp::paramDefs()[size_t(id)].def;
 }
 
 void UiContext::set(int id, float value) const
 {
-  const auto& d = clp::paramDefs()[size_t(id)];
   if (auto* p = param(id))
   {
     p->beginChangeGesture();
-    p->setValueNotifyingHost(p->convertTo0to1(d.isChoice() ? value - d.min : value));
+    p->setValueNotifyingHost(p->convertTo0to1(value));
     p->endChangeGesture();
   }
 }
 
 String UiContext::text(int id) const
 {
-  return clp::valueToText(clp::paramDefs()[size_t(id)], get(id), geti(clp::engine));
+  return clp::valueToText(clp::paramDefs()[size_t(id)], get(id));
 }
 
 // ===========================================================================
-// Knob / fader
+// Knob
 // ===========================================================================
 
 void DragSlider::mouseEnter(const MouseEvent& e)
@@ -316,97 +310,9 @@ void Knob::paint(Graphics& g)
   g.drawFittedText(ui.text(paramId), r.removeFromBottom(14).reduced(1, 0), Justification::centred, 1);
 }
 
-Fader::Fader(UiContext& u, int id, const String& l) : ui(u), paramId(id), label(l)
-{
-  slider.setSliderStyle(Slider::LinearVertical);
-  slider.setMouseDragSensitivity(200);
-  setupSlider(ui, id, slider);
-  addAndMakeVisible(slider);
-  att = std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(ui.apvts, clp::paramDefs()[size_t(id)].id,
-                                                                         slider);
-  slider.onValueChange = [this] {
-    showValue();
-    repaint();
-  };
-  slider.onHover = [this](bool in) {
-    if (in) showValue();
-  };
-}
-
-void Fader::showValue()
-{
-  if (ui.show)
-    ui.show(String(clp::paramDefs()[size_t(paramId)].name).toUpperCase(),
-            String(slider.getValue(), 2) + "   " + ui.text(paramId));
-}
-
-void Fader::refresh()
-{
-  const auto t = ui.text(paramId);
-  if (t != lastText)
-  {
-    lastText = t;
-    repaint();
-  }
-}
-
-void Fader::resized()
-{
-  auto r = getLocalBounds();
-  r.removeFromTop(16);
-  r.removeFromBottom(18);
-  slider.setBounds(r.withSizeKeepingCentre(std::min(r.getWidth(), 62), r.getHeight()));
-}
-
-void Fader::paint(Graphics& g)
-{
-  auto r = getLocalBounds();
-  const bool hot = slider.isMouseOverOrDragging();
-  g.setColour(hot ? col::text : col::dim.brighter(0.45f));
-  g.setFont(uiFont(10.f));
-  g.drawFittedText(label.toUpperCase(), r.removeFromTop(14), Justification::centred, 1);
-  g.setColour(hot ? col::accent : col::text.withAlpha(0.85f));
-  g.setFont(monoFont(10.5f, true));
-  g.drawFittedText(ui.text(paramId), r.removeFromBottom(15), Justification::centred, 1);
-}
-
 // ===========================================================================
-// Choice / toggle / section
+// Section
 // ===========================================================================
-
-Choice::Choice(UiContext& u, int id, const String& l) : label(l)
-{
-  const auto& def = clp::paramDefs()[size_t(id)];
-  int item = 1;
-  for (const auto& s : clp::choiceLabels(def)) box.addItem(s, item++);
-  addAndMakeVisible(box);
-  att = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(u.apvts, def.id, box);
-}
-
-void Choice::resized()
-{
-  auto r = getLocalBounds();
-  if (label.isNotEmpty()) r.removeFromTop(13);
-  box.setBounds(r.withSizeKeepingCentre(r.getWidth(), std::min(r.getHeight(), 22)));
-}
-
-void Choice::paint(Graphics& g)
-{
-  if (label.isEmpty()) return;
-  g.setColour(col::dim.brighter(0.35f));
-  g.setFont(uiFont(9.5f));
-  g.drawFittedText(label.toUpperCase(), getLocalBounds().removeFromTop(13), Justification::centred, 1);
-}
-
-Toggle::Toggle(UiContext& u, int id, const String& l)
-{
-  button.setButtonText(l.toUpperCase());
-  addAndMakeVisible(button);
-  att = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment>(u.apvts, clp::paramDefs()[size_t(id)].id,
-                                                                         button);
-}
-
-void Toggle::resized() { button.setBounds(getLocalBounds().withSizeKeepingCentre(getWidth(), 22)); }
 
 void Section::paint(Graphics& g)
 {

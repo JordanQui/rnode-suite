@@ -3,12 +3,10 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 
-#include "MLMTSClient.h"
 #include "PresetManager.h"
 #include "dsp/Engine.h"
-#include "dsp/Tuning.h"
 
-class ClapProcessor : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
+class ClapProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
   ClapProcessor();
@@ -29,7 +27,7 @@ public:
   bool acceptsMidi() const override { return true; }
   bool producesMidi() const override { return false; }
   bool isMidiEffect() const override { return false; }
-  double getTailLengthSeconds() const override { return 12.0; }
+  double getTailLengthSeconds() const override { return 1.0; } // longest clap: 0.9 s
 
   static constexpr int kHostPrograms = 128;
   int getNumPrograms() override { return kHostPrograms; }
@@ -41,22 +39,11 @@ public:
   void getStateInformation(juce::MemoryBlock& destData) override;
   void setStateInformation(const void* data, int sizeInBytes) override;
 
-private:
-  // read by the parameter text functions (declared before apvts)
-  std::atomic<int> textEngine{0};
-
-public:
   juce::AudioProcessorValueTreeState apvts;
-  juce::MidiKeyboardState keyboardState;
   const clp::LiveState& live() const { return engine.live; }
 
   // TRIGGER button of the panel (message thread)
   void triggerFromUi() { ++pendingHits; }
-
-  // the engine menu (message thread): like picking an engine on an MDM1
-  // track, every slot goes to the engine defaults, the velocity
-  // and wheel depths to 0
-  void selectEngine(int index);
 
   // presets (message thread)
   PresetManager presets;
@@ -64,50 +51,19 @@ public:
   int savePreset(const juce::String& name); // returns the new index, -1 on failure
   bool deletePreset(int index);
   bool replacePreset(int index); // overwrite a user preset with the current sound
-  void initSound();              // every sound parameter back to its default
   bool isPresetModified() const; // current sound differs from the loaded preset
 
-  // microtuning (message thread)
-  void rebuildTuning();
-  void setScala(const juce::String& scl, const juce::String& kbm);
-  const juce::String& scalaText() const { return sclText; }
-  const juce::String& kbmText() const { return kbmTextValue; }
-  const clp::TuningResult& tuningInfo() const { return tuningResult; }
-  bool mtsMasterConnected() const { return mts.hasMaster(); }
-
-  static bool isPerformanceSetting(int id) { return id == clp::oversampling; }
-
 private:
-  juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-  void handleMidi(const juce::MidiMessage& m);
+  static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
   void programChangeRealtime(int index); // audio thread
   void handleAsyncUpdate() override;
-  void timerCallback() override;
-  void reportLatency();
   template <class T>
   void render(juce::AudioBuffer<T>&, juce::MidiBuffer&);
   std::vector<float> captureValues() const;
-  float paramValue(int id) const;
-  void applyValues(const std::vector<float>& values); // message thread, notifying the host
 
   clp::Engine engine;
-  std::vector<std::pair<int, std::atomic<float>*>> bindings;
-  std::vector<std::pair<int, juce::RangedAudioParameter*>> paramObjs;
-  std::atomic<int> currentProgram{0};
-  std::atomic<int> bankMsb{0};
-  std::atomic<int> pendingScalaProgram{-1};
-  std::atomic<int> pendingHits{0};
-
-  // tuning
-  ml::MTSTuning mts;
-  juce::String sclText, kbmTextValue;
-  int sclVersion = 0, builtSystem = -1, builtRoot = -1, builtSclVersion = -1;
-  clp::TuningResult tuningResult;
-  juce::SpinLock tuningLock;
-  clp::TuningTable pendingTable{};
-  std::atomic<int> tableVersion{0};
-  int appliedTableVersion = -1; // audio thread
-  int mtsPoll = 0;              // audio thread
+  std::vector<juce::RangedAudioParameter*> params; // one per clp::paramDefs() entry
+  std::atomic<int> currentProgram{0}, bankMsb{0}, pendingHits{0};
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClapProcessor)
 };

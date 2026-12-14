@@ -1,5 +1,5 @@
 // Renders the plug-in editor to a PNG without a host. A few hits are played
-// first so the live displays (filter, envelope, scope, hit LEDs) show something.
+// first so the live displays show something.
 //   clp_snapshot <out.png> [program]
 #include <juce_gui_basics/juce_gui_basics.h>
 

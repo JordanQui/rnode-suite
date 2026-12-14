@@ -15,14 +15,13 @@ public:
 
   void refreshNow(); // used by the snapshot tool
 
-  static constexpr int kW = 1240;
-  static constexpr int kH = 836;
+  static constexpr int kW = 860;
+  static constexpr int kH = 462;
 
 private:
   void timerCallback() override;
   void buildHeader();
   void buildPanel();
-  void refreshBody();
   void showText(const juce::String& a, const juce::String& b);
   void refreshPresetList();
   void savePresetDialog();
@@ -40,8 +39,6 @@ private:
     parent.addAndMakeVisible(*ptr);
     owned.push_back(std::move(c));
     if constexpr (std::is_same_v<T, rnui::Knob>) knobs.push_back(ptr);
-    if constexpr (std::is_same_v<T, rnui::Fader>) faders.push_back(ptr);
-    if constexpr (std::is_same_v<T, rnui::SlotCell>) cells.push_back(ptr);
     return ptr;
   }
   rnui::Knob* knob(juce::Component& parent, int id, const juce::String& label)
@@ -70,19 +67,12 @@ private:
   rnui::InlineDialog dialog;
   juce::TooltipWindow tooltips{this, 700};
   bool shownModified = false;
-  int shownPresetVersion = -1, shownProgram = -1, shownEngine = -1;
-  juce::MidiKeyboardComponent keyboard;
+  int shownPresetVersion = -1, shownProgram = -1;
 
   std::vector<std::unique_ptr<juce::Component>> owned;
   std::vector<rnui::Knob*> knobs;
-  std::vector<rnui::Fader*> faders;
-  std::vector<rnui::SlotCell*> cells;
   std::vector<juce::Component*> graphs; // repainted by the timer
   rnui::TriggerPad* trigger = nullptr;
-  rnui::Section* bodySection = nullptr;
-  std::vector<rnui::HarmonicPicker*> pickers;
-  rnui::VoiceLeds* voiceLeds = nullptr;
   rnui::Meter* meter = nullptr;
-  rnui::TuningBox* tuningBox = nullptr;
   juce::uint32 lastTouch = 0;
 };

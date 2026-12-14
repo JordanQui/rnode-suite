@@ -37,8 +37,6 @@ bool PresetManager::read(const File& f, ClapPreset& out)
   out.factory = false;
   out.file = f;
   out.values = defaults();
-  // a preset from before the sines of the hands: it was made without them
-  out.values[clp::bodyLevel1] = out.values[clp::bodyLevel2] = 0.f;
   for (auto* p : xml->getChildWithTagNameIterator("Param"))
   {
     const auto id = p->getStringAttribute("id");
@@ -49,8 +47,6 @@ bool PresetManager::read(const File& f, ClapPreset& out)
         break;
       }
   }
-  if (auto* e = xml->getChildByName("Scl")) out.scl = e->getAllSubText();
-  if (auto* e = xml->getChildByName("Kbm")) out.kbm = e->getAllSubText();
   return true;
 }
 
@@ -117,21 +113,11 @@ int PresetManager::indexOf(const String& name, bool userOnly) const
   return -1;
 }
 
-bool PresetManager::copyScala(int index, String& scl, String& kbm) const
-{
-  const SpinLock::ScopedLockType l(lock);
-  if (index < 0 || index >= int(list.size())) return false;
-  scl = list[size_t(index)].scl;
-  kbm = list[size_t(index)].kbm;
-  return true;
-}
-
-bool PresetManager::write(const File& file, const String& name, const std::vector<float>& values, const String& scl,
-                          const String& kbm)
+bool PresetManager::write(const File& file, const String& name, const std::vector<float>& values)
 {
   XmlElement xml("ClapPreset");
   xml.setAttribute("name", name.trim());
-  xml.setAttribute("version", 1);
+  xml.setAttribute("version", 2);
   const auto& defs = clp::paramDefs();
   for (size_t i = 0; i < defs.size() && i < values.size(); ++i)
   {
@@ -139,25 +125,23 @@ bool PresetManager::write(const File& file, const String& name, const std::vecto
     p->setAttribute("id", String(defs[i].id));
     p->setAttribute("value", double(values[i]));
   }
-  if (scl.isNotEmpty()) xml.createNewChildElement("Scl")->addTextElement(scl);
-  if (kbm.isNotEmpty()) xml.createNewChildElement("Kbm")->addTextElement(kbm);
   // write to a temporary file first so a failed write never destroys a preset
   TemporaryFile tmp(file);
   if (!xml.writeTo(tmp.getFile())) return false;
   return tmp.overwriteTargetFileWithTemporary();
 }
 
-File PresetManager::save(const String& name, const std::vector<float>& values, const String& scl, const String& kbm)
+File PresetManager::save(const String& name, const std::vector<float>& values)
 {
   const auto folder = userFolder();
   if (!folder.createDirectory()) return {};
   const auto file = folder.getChildFile(safeFileName(name) + kExtension);
-  if (!write(file, name, values, scl, kbm)) return {};
+  if (!write(file, name, values)) return {};
   rescan();
   return file;
 }
 
-bool PresetManager::overwrite(int index, const std::vector<float>& values, const String& scl, const String& kbm)
+bool PresetManager::overwrite(int index, const std::vector<float>& values)
 {
   File f;
   String name;
@@ -167,7 +151,7 @@ bool PresetManager::overwrite(int index, const std::vector<float>& values, const
     f = list[size_t(index)].file;
     name = list[size_t(index)].name;
   }
-  if (!write(f, name, values, scl, kbm)) return false;
+  if (!write(f, name, values)) return false;
   rescan();
   return true;
 }

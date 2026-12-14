@@ -18,7 +18,6 @@ struct ClapPreset
   bool factory = false;
   juce::File file;
   std::vector<float> values; // one per clp::paramDefs() entry
-  juce::String scl, kbm;     // Scala tuning carried by the preset (optional)
 };
 
 class PresetManager
@@ -36,11 +35,8 @@ public:
   bool copyValues(int index, std::vector<float>& out) const;
   int indexOf(const juce::String& name, bool userOnly = false) const;
   juce::File userFolder() const;
-  bool copyScala(int index, juce::String& scl, juce::String& kbm) const;
-  juce::File save(const juce::String& name, const std::vector<float>& values, const juce::String& scl = {},
-                  const juce::String& kbm = {});
-  bool overwrite(int index, const std::vector<float>& values, const juce::String& scl = {},
-                 const juce::String& kbm = {}); // user presets only, keeps name and file
+  juce::File save(const juce::String& name, const std::vector<float>& values);
+  bool overwrite(int index, const std::vector<float>& values); // user presets only, keeps name and file
   bool remove(int index);
   int version() const { return listVersion.load(); }
 
@@ -55,8 +51,7 @@ public:
   }
 
   static bool read(const juce::File&, ClapPreset&);
-  static bool write(const juce::File&, const juce::String& name, const std::vector<float>& values,
-                    const juce::String& scl, const juce::String& kbm);
+  static bool write(const juce::File&, const juce::String& name, const std::vector<float>& values);
   static juce::String safeFileName(const juce::String& name);
 
 private:

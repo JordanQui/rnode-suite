@@ -95,49 +95,6 @@ private:
   std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
 };
 
-// Vertical fader (RNODE panel style), 0..10 scale
-class Fader : public juce::Component, public juce::SettableTooltipClient
-{
-public:
-  Fader(UiContext&, int paramId, const juce::String& label);
-  void resized() override;
-  void paint(juce::Graphics&) override;
-  void refresh();
-
-private:
-  void showValue();
-  UiContext& ui;
-  int paramId;
-  juce::String label, lastText;
-  DragSlider slider;
-  std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
-};
-
-// Labelled dropdown bound to a choice parameter
-class Choice : public juce::Component, public juce::SettableTooltipClient
-{
-public:
-  Choice(UiContext&, int paramId, const juce::String& label);
-  void resized() override;
-  void paint(juce::Graphics&) override;
-
-private:
-  juce::String label;
-  juce::ComboBox box;
-  std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> att;
-};
-
-class Toggle : public juce::Component, public juce::SettableTooltipClient
-{
-public:
-  Toggle(UiContext&, int paramId, const juce::String& label);
-  void resized() override;
-
-private:
-  juce::ToggleButton button;
-  std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
-};
-
 // Framed panel section with a silk-screen title
 class Section : public juce::Component
 {

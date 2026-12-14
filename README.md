@@ -16,7 +16,7 @@ sous le fabricant **RNODE**.
 | `snareSynth`  | SnareSynth     | Piste Snare de la MDM1 |
 | `tomSynth`    | TomSynth       | Piste Tom de la MDM1 |
 | `hihatSynth`  | HihatSynth     | Piste Hi-hat de la MDM1 |
-| `clapSynth`   | ClapSynth      | Piste Clap de la MDM1 |
+| `clapSynth`   | ClapSynth      | Clap de 909 en synthèse additive |
 | `melowtroncSynth` | Melowtronc  | Mellotron 400 : 35 bandes à trois pistes, cabestan, préampli et ampli de ligne modélisés |
 | `pearlSynth`  | PearlSynth     | Modélisation d'une voie de la Pearl Syncussion SY-1 |
 | `masterFX`    | MasterFX       | Tranche de bus façon console SSL 4000 G pour le master |
